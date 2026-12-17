@@ -1,4 +1,4 @@
-도면 읽기(dwg.bundle.js)에 들어 있는 오픈소스와 그 라이선스
+도면 해석기(pvcad_core_bg.wasm)에 들어 있는 오픈소스와 그 라이선스
 
 DWG·DXF 해석: acadrust 0.6.9 (Mozilla Public License 2.0). 고치지 않고 썼습니다.
 소스: https://crates.io/crates/acadrust/0.6.9 · https://github.com/hakanaktt/acadrust

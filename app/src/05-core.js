@@ -4,7 +4,12 @@ const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const S = { P: null, R: null, tab: 'design', cfg: { company: clone(DEFAULT_COMPANY), template: null }, edited: false, sensStep: 10, loading: true, docRev: null };
-const TABS = [['design', '설계 조건'], ['wiring', '배선 계획'], ['elec', '전기 설계'], ['boq', '원가 내역'], ['quote', '견적서'], ['actual', '실행 비교'], ['lib', '기준단가']];
+const STEPS = [
+  ['설계 조건', [['design', '설계 조건'], ['lib', '기준단가']]],
+  ['배치 · 전선', [['wiring', '배치도'], ['elec', '전선 물량 · 단가']]],
+  ['원가 · 견적', [['boq', '원가 내역'], ['quote', '견적서'], ['actual', '실행 비교']]],
+];
+const TABS = STEPS.flatMap(s => s[1]);
 
 function getPath(o, path) { return path.split('.').reduce((a, k) => (a == null ? a : a[k]), o); }
 function setPath(o, path, v) { const ks = path.split('.'); const last = ks.pop(); const t = ks.reduce((a, k) => (a[k] = a[k] || {}), o); t[last] = v; }
@@ -15,6 +20,11 @@ function recompute() { S.R = compute(S.P); }
 let toastTimer = null;
 function toast(msg, actLabel, actFn) {
   let t = $('.toast'); if (!t) { t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
+  const nav=document.querySelector('.pv-nav>div');
+  // 짧은 알림은 데스크톱의 빈 머리글에 두어 표와 도면을 가리지 않는다.
+  const inline=nav&&window.innerWidth>=1100&&msg.length<=25;
+  if(inline)nav.insertBefore(t,document.getElementById('pvAi')||document.getElementById('pvManual'));
+  else if(t.parentElement!==document.body)document.body.append(t);
   t.textContent = '';
   const s = document.createElement('span'); s.textContent = msg; t.appendChild(s);
   if (actLabel && actFn) {
@@ -68,6 +78,7 @@ const Store = {
   localList() { return lsGet('index') || []; },
   localSave(P) {
     this.localOk = lsSet('p.' + P.id, P);
+    if (!this.localOk) { setSaveState('quota'); return false; }
     const idx = this.localList().filter(m => m.id !== P.id); idx.unshift(projMeta(P)); lsSet('index', idx.slice(0, 200));
     lsSet('last', P.id);
   },
@@ -100,7 +111,7 @@ const Store = {
     if (this.mode === 'desktop') { try { await DESK.store.remove(id); } catch (e) { this.lastErr = e; } }
   },
   schedule(P) {
-    this.localSave(P);
+    if (this.localSave(P) === false && this.mode === 'local') { clearTimeout(this.timer); return; }
     setSaveState('pending');
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.flush(P), 1200);
@@ -256,13 +267,13 @@ document.addEventListener('focusin', e => {
   const el = e.target;
   if (el.dataset && el.dataset.type === 'num') {
     const v = boundValue(el);
-    el.value = v == null || !isFinite(v) ? '' : String(+(+v).toPrecision(12));
+    el.value = v == null || !isFinite(v) || (el.hasAttribute('data-auto-count')&&!+v) ? '' : String(+(+v).toPrecision(12));
     try { el.select(); } catch (er) { /* 무시 */ }
   }
 });
 document.addEventListener('focusout', e => {
   const el = e.target;
-  if (el.dataset && el.dataset.type === 'num') el.value = formatBound(el, boundValue(el));
+  if (el.dataset && el.dataset.type === 'num') el.value = el.hasAttribute('data-auto-count') && !+boundValue(el)?'':formatBound(el, boundValue(el));
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Enter' && e.target.matches('input.inp, input.cell')) { e.preventDefault(); e.target.blur(); }
@@ -279,11 +290,12 @@ function seg(bind, opts) {
   const cur = getPath(S.P, bind);
   return `<div class="seg" role="group">${opts.map(([v, l]) => `<button type="button" data-seg="${bind}" data-val="${esc(v)}" aria-pressed="${String(cur) === String(v)}">${esc(l)}</button>`).join('')}</div>`;
 }
-function field(label, inner, hint) { return `<div class="field"><label>${esc(label)}</label>${inner}${hint ? `<span class="hint">${hint}</span>` : ''}</div>`; }
+function field(label, inner, hint, tip) { return `<div class="field"><label${tip ? ` class="tipped" title="${esc(tip)}"` : ''}>${esc(label)}</label>${inner}${hint ? `<span class="hint">${hint}</span>` : ''}</div>`; }
 
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-seg]');
   if (b) {
+    if (b.dataset.seg==='design.plantBy'&&b.dataset.val==='custom')return blockEditor();
     let v = b.dataset.val; const cur = getPath(S.P, b.dataset.seg);
     if (typeof cur === 'number') v = +v;
     setPath(S.P, b.dataset.seg, v); recompute(); touch(); render();
@@ -292,6 +304,15 @@ document.addEventListener('click', e => {
 
 /* ───────────── 출력 갱신 (재렌더 없이 숫자만) ───────────── */
 const KOUT = {
+  targetSummary:R=>{
+    const v=R.V;
+    return '스트링 '+fmt(v.strings)+'개 · 모듈 '+fmt(v.modules)+'장';
+  },
+  sourcePlan: () => {
+    const s=S.P.wiring?.state, sc=s?.scenarios?.find(q=>q.id===s.activeId);
+    const drawing=s?.drawings?.[sc?.params.site.drawing?.id];
+    return drawing?.name || (sc?.params.site.mode==='polygon'?'사용자 부지':'자동 배치');
+  },
   cost: R => fmt(R.cost), exec: R => fmt(R.exec), supply: R => fmt(R.supply), total: R => fmt(R.total), vat: R => fmt(R.vat),
   riskTotal: R => fmt(R.riskTotal), subtotal: R => fmt(R.subtotal), itemsQuote: R => fmt(R.subtotal - R.riskPrice), rounding: R => (R.rounding ? '−' + fmt(R.rounding) : '0'),
   discount: R => (R.discount ? '−' + fmt(R.discount) : '0'), markupAmt: R => fmt(R.subtotal - R.exec),
@@ -377,6 +398,11 @@ function paint() {
   $$('[data-err-for]').forEach(el => { const r = S.R.rows[el.dataset.errFor]; el.textContent = r && r.err ? r.err : ''; el.hidden = !(r && r.err); });
   const nm = $('#projName'); if (nm && nm !== document.activeElement) nm.value = S.P.info.name || '';
   if (nm) nm.title = S.P.info.name || '';   // 이름 칸이 좁아 잘려 보일 때 마우스를 올리면 전체가 보인다
+  const count=$('[data-auto-count]');
+  if(count) {
+    count.placeholder='자동 '+fmt(S.R.V.invAuto);
+    if(document.activeElement!==count && !S.R.V.invSet)count.value='';
+  }
   if (typeof paintBetel === 'function') paintBetel();
   if (typeof paintCable === 'function') paintCable();
   if (typeof paintWiring === 'function') paintWiring();
@@ -391,31 +417,49 @@ function renderKpis() {
   const mcls = R.margin < 0.03 ? 'bad' : (R.margin >= 0.06 ? 'good' : '');
   // [모양, 이름, 값, 곁들이는 값, 마우스를 올리면 보이는 자세한 값]
   const tiles = [
-    ['hero', '견적가 (공급가액)', fmtEok(R.supply), eokPerMWp(R.supply, V) + '억원/MWp',
+    ['hero', '견적가', fmtEok(R.supply), eokPerMWp(R.supply, V) + '억원/MWp',
       `공급가액 ${fmt(R.supply)}원 · ${fmt(R.perWp.supply, 1)} 원/Wp · ${S.P.pricing.vatOn ? 'VAT 포함 ' + fmtEok(R.total) : 'VAT 별도 표기'}`],
-    ['', '예상 원가', fmtEok(R.exec), eokPerMWp(R.exec, V) + '억원/MWp',
-      `제경비 포함 ${fmt(R.exec)}원 · ${fmt(R.perWp.exec, 1)} 원/Wp · 원가율 ${fmtPct(R.supply ? R.exec / R.supply : 0, 1)}`],
-    ['', '예상 이익', fmtEok(R.profit), `<span class="${mcls}">이익률 ${fmtPct(R.margin, 1)}</span>`,
-      `이익 ${fmt(R.profit)}원 · 이익률 ${fmtPct(R.margin, 2)} (공급가액 대비)`],
-    ['cap', '설비용량', fmt(V.dcMWp, 2) + ' MWp', '',
-      `모듈 ${fmt(V.modules)}장 · 인버터 ${fmt(V.inverters)}대 · 부지 ${fmt(V.areaPy)}평 (${fmt(V.areaM2)}㎡) · 연계 ${S.P.design.gridKV}kV`],
+    ['', '원가', fmtEok(R.exec), eokPerMWp(R.exec, V) + '억원/MWp',
+      `예상 원가 · 제경비 포함 ${fmt(R.exec)}원 · ${fmt(R.perWp.exec, 1)} 원/Wp · 원가율 ${fmtPct(R.supply ? R.exec / R.supply : 0, 1)}`],
+    ['', '이익', fmtEok(R.profit), `<span class="${mcls}">${fmtPct(R.margin, 1)}</span>`,
+      `예상 이익 ${fmt(R.profit)}원 · 이익률 ${fmtPct(R.margin, 2)} (공급가액 대비)`],
+    ['cap', '', fmt(V.dcMWp, 2) + ' MWp', '',
+      `설비용량 · 모듈 ${fmt(V.modules)}장 · 인버터 ${fmt(V.inverters)}대 · 부지 ${fmt(V.areaPy)}평 (${fmt(V.areaM2)}㎡) · 연계 ${S.P.design.gridKV}kV`],
   ];
-  $('#kpis').innerHTML = tiles.map(([cls, k, v, s, tip]) => `<div class="kpi ${cls}" title="${esc(tip)}"><div class="k">${k}</div><div class="vs"><span class="v">${v}</span>${s ? '<span class="s">' + s + '</span>' : ''}</div></div>`).join('');
+  $('#kpis').innerHTML = tiles.map(([cls, k, v, s, tip]) => `<div class="kpi ${cls}" title="${esc(tip)}">${k ? '<div class="k">' + k + '</div>' : ''}<div class="vs"><span class="v">${v}</span>${s ? '<span class="s">' + s + '</span>' : ''}</div></div>`).join('');
+  const cap = $('#plantCapacity'); if (cap) cap.innerHTML = plantCapacity(V);
 }
 /* 금액 ÷ 설비용량: MWp 당 억원 (소수 둘째 자리) */
 function eokPerMWp(amount, V) { return V.dcMWp > 0 ? fmtFixed(amount / 1e8 / V.dcMWp, 2) : '–'; }
 function renderTabs() {
-  $('#tabs').innerHTML = TABS.map(([id, label], i) => `<button type="button" class="tab${id === 'lib' ? ' tab-lib' : ''}" role="tab" id="tab-${id}" aria-selected="${S.tab === id}" data-tab="${id}">${id === 'lib' ? '' : '<span class="no">' + (i + 1) + '</span>'}${label}</button>`).join('');
+  const current = STEPS.find(s => s[1].some(t => t[0] === S.tab)) || STEPS[0];
+  $('#steps').innerHTML = STEPS.map(([title, tabs], i) =>
+    `<button type="button" data-step="${tabs[0][0]}" aria-current="${current[1] === tabs}"><i>0${i+1}</i>${title}</button>`).join('');
+  $('#tabs').innerHTML = current[1].map(([id, label]) =>
+    `<button type="button" class="tab" role="tab" id="tab-${id}" aria-selected="${S.tab === id}" data-tab="${id}">${label}</button>`).join('');
+  const selected=$('#tabs [aria-selected=true]');
+  if(selected)$('#tabs').scrollLeft=selected.offsetLeft-($('#tabs').clientWidth-selected.offsetWidth)/2;
 }
+$('#tabs').addEventListener('keydown',e=>{
+  if(e.altKey||e.ctrlKey||e.metaKey||e.isComposing)return;
+  const tabs=$$('#tabs [role=tab]'),i=tabs.indexOf(e.target);
+  if(i<0||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
+  e.preventDefault();
+  const next=e.key==='Home'?0:e.key==='End'?tabs.length-1:(i+(e.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;
+  const id=tabs[next].id;
+  tabs[next].click();document.getElementById(id)?.focus({preventScroll:true});
+});
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-tab]'); if (!t) return;
-  S.tab = t.dataset.tab; try { sessionStorage.setItem(LS + 'tab', S.tab); } catch (er) { /* 무시 */ }
+  const t = e.target.closest('[data-tab],[data-step]'); if (!t) return;
+  S.tab = t.dataset.tab || t.dataset.step; try { sessionStorage.setItem(LS + 'tab', S.tab); } catch (er) { /* 무시 */ }
   render(); window.scrollTo({ top: 0 });
 });
 
 function render() { renderTabs(); renderPanel(); }
 function renderPanel() {
   if (S.tab === 'price') S.tab = 'quote';   // 예전 '견적 산출' 탭은 견적서 작성에 합쳐짐
+  if (DESK?.exchange) pvExchange.projectChanged();
+  if (!TABS.some(t => t[0] === S.tab)) S.tab = 'design';
   const fn = { design: renderDesign, wiring: renderWiring, elec: renderElec, boq: renderBoq, quote: renderQuote, actual: renderActual, lib: renderLib }[S.tab] || renderDesign;
   const go = () => {
     $('#panel').setAttribute('aria-labelledby', 'tab-' + S.tab);

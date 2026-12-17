@@ -1,0 +1,122 @@
+<style>
+/* 원가 · 견적 화면. 작업 화면(28-style.html)과 같은 모양: 두 줄 머리글, 각진 탭, 촘촘한 표 */
+
+/* 둘째 줄: 탭 · 금액 · 도구 */
+#kpis .kpi{flex-direction:row;align-items:baseline;gap:5px;padding:0 11px;white-space:nowrap}
+#kpis .kpi:first-child{border-left:0}
+#kpis .kpi .k{font-size:12px;color:var(--ink-2)}
+#kpis .kpi .v{font-size:14px;font-weight:650}
+#kpis .kpi .s{font-size:12px}
+#kpis .kpi .bad{color:var(--bad)} #kpis .kpi .good{color:var(--good)}
+@media(min-width:956px){
+  body:not(.array-mode)>.topbar{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}
+  .topbar .topbar-in{grid-column:2;grid-row:2;margin:0;max-width:none;flex-wrap:nowrap}
+  .topbar #tabs{grid-column:1;grid-row:2;margin:0;padding-right:0;align-items:center}
+  .topbar .upd-banner{grid-column:1/-1;width:100%;max-width:none;padding:3px 8px;border-top:1px solid var(--line);background:var(--accent-soft)}
+}
+@media(min-width:956px) and (max-width:1400px){#kpis .kpi:nth-child(2) .s{display:none}}
+@media(min-width:956px) and (max-width:1320px){#kpis .kpi{padding-inline:8px}#kpis .kpi .k{font-size:11.5px}#kpis .kpi.cap{display:none}}
+@media(min-width:956px) and (max-width:1200px){#kpis .kpi .s{display:none}#kpis .kpi:nth-child(2){display:none}}
+@media(max-width:955px){
+  .topbar-in{flex-wrap:wrap}
+  #kpis{order:0;flex:1 1 auto;padding:0;border:0;flex-wrap:wrap;row-gap:2px}
+  #kpis .kpi{padding:0 8px}
+  #kpis .kpi .s,#kpis .kpi.cap{display:none}
+}
+
+/* 판과 카드 */
+.panel{border-radius:2px;margin-top:6px}
+.tbl-wrap,.card,details.adv,.banner,.cab-card,.qs-sheet,.doc-viewport{border-radius:2px}
+.chip{border-radius:2px}
+.dialog{border-radius:4px}
+.menu{border-radius:3px;padding:4px}
+@media(min-width:956px){
+  .panel{padding:8px 10px 10px}
+  #panel:has(.plantSetup){padding:0}
+  .toolbar{gap:6px;margin-bottom:6px;min-height:30px}
+  .btn{padding:4px 10px;min-height:27px;border-radius:2px}
+  .btn.sm{padding:2px 8px;min-height:25px;font-size:12.5px}
+  .icon-btn{border-radius:2px}
+  .inp,.sel{padding:4px 8px}
+  .seg button{padding:4px 11px}
+  .card{padding:10px 12px;box-shadow:none}
+  .card h3{margin-bottom:8px}
+  .banner{padding:5px 10px;margin-bottom:8px;align-items:center}
+  .dialog{padding:14px 16px}
+  .dialog h3{font-size:15px}
+  .dialog .actions{margin-top:12px}
+  details.adv{margin-top:8px}
+  details.adv>summary{padding:6px 12px}
+  details.adv>.adv-body{padding:4px 12px 12px}
+}
+
+/* 하위 탭: 둥근 알약 대신 붙은 탭 */
+.subtabs,.subtabs-inline{gap:0}
+.subtabs{padding-bottom:0;margin-bottom:8px;border-bottom:1px solid var(--line)}
+.subtab{border-radius:0;margin-right:-1px;border-color:var(--line);min-height:28px;padding:4px 12px;align-items:center}
+.subtabs .subtab{border-bottom:0}
+.subtab[aria-selected="true"]{background:var(--accent-soft);border-color:var(--line);color:var(--accent);font-weight:650;box-shadow:inset 0 -2px var(--accent)}
+.subtab[aria-selected="true"] .amt{color:var(--accent)}
+.subtab .amt{font-size:12px}
+.subtab.sm{padding:3px 10px;min-height:26px;font-size:12.5px}
+.subtabs .btn{margin:0 0 0 auto}
+
+/* 표 */
+@media(min-width:956px){
+  table.t th{background:#eaf0f5;color:#33475a;padding:3px 8px;height:27px;border-bottom-color:var(--line)}
+  table.t td{padding:1px 8px;height:29px}
+  table.t td .cell{padding:3px 6px;border-radius:2px}
+  table.t tr.cat td,table.t tr.sub td{padding:1px 8px;height:29px;background:#f2f5f8}
+  table.t tr.total td{height:30px}
+  table.t tbody tr:not(.cat):hover>td{background:#3b70a30c}
+  table.t .basis{line-height:1.25}
+  .boq td.w-vendor{width:96px}.boq .w-vendor .cell{width:88px}
+  table.t.boq td.w-spec .cell{min-width:240px}
+  .boq .w-name .cell{min-width:176px}
+}
+.pvCostTools summary{color:var(--accent);font-size:13px}
+.pvCostTools>div{gap:4px;margin:5px 0 0}
+.toolbar .check{font-size:12.5px}
+
+/* 전기 설계 */
+@media(min-width:956px){
+  .elec-sec+.elec-sec{margin-top:8px}
+  .elec-top{margin-bottom:8px;gap:12px}
+  .elec-sec .tbl-wrap+.tbl-wrap{margin-top:6px}
+  .q{padding:4px 10px}
+}
+
+/* 견적서 */
+.qs-view{border-radius:0;border-color:var(--line)}
+.qs-view button{padding:4px 13px;font-weight:500}
+.qs-view button+button{border-left:1px solid var(--line)}
+.qs-view button[aria-selected="true"]{background:var(--accent-soft);color:var(--accent);font-weight:650;box-shadow:inset 0 -2px var(--accent)}
+@media(min-width:956px){
+  .qs-sheet{padding:10px 12px 12px;box-shadow:none}
+  .qs-head th,.qs-head td{height:28px;font-size:13px}
+  .qs-head td.qs-title{height:36px;font-size:17px;border-width:1px;background:var(--surface-2)}
+  .qs-head td.qs-amt{font-size:15px}
+  .qs-in{padding:3px 4px;border-radius:2px}
+  .qs-lead{margin:5px 0 7px}
+  .qs-mbar{padding:5px 10px;margin-bottom:6px;border-radius:0;background:#f2f5f8;border:1px solid var(--line)}
+  .qs-note{margin-top:8px}
+  .qs-note td{padding:7px 10px}
+  table.qs-items td{height:34px}
+  table.qs-items .unit-wrap{border-radius:2px}
+  table.qs-items .unit-wrap .inp{padding:2px 6px}
+  table.qs-items tr.qs-sec td{height:32px}
+}
+
+/* 실행 비교 */
+@media(min-width:956px){
+  .act-note{margin:4px 2px 8px;font-size:12.5px}
+  .act-note:has(>span:empty){display:none}
+  table.t.act-sum td.n{font-size:13px}
+  table.act td{height:34px}
+  table.act{min-width:1300px}
+  table.act col.ac-no{width:34px} table.act col.ac-q{width:106px} table.act col.ac-u{width:88px} table.act col.ac-amt{width:120px} table.act col.ac-amt2{width:124px} table.act col.ac-rate{width:54px} table.act col.ac-memo{width:104px}
+  table.t.act th,table.t.act td,table.t.act tr.cat td{padding-inline:5px}
+  table.t.act td .cell{padding-inline:4px}
+  table.act td.n.small{white-space:nowrap}
+}
+</style>

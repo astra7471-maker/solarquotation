@@ -17,7 +17,7 @@ function quoteSections() {
     if (!it.on || !r || !r.qty) return;
     const g = byCat.get(it.cat); if (!g) return;
     g.items.push({ id: it.id, name: it.name, spec: it.spec || '', unit: it.unit, qty: r.qty, price: split ? r.unit : r.qUnit, amt: split ? r.amt : r.qAmt,
-      cost: r.unit, costAmt: r.amt, mk: r.mk, vendor: it.vendor || '', basis: it.basis || '', note: it.qnote || quoteAutoNote(it, r) });
+      cost: r.unit, costAmt: r.amt, mk: r.mk, vendor: it.vendor || '', basis: itemBasis(it), note: it.qnote || quoteAutoNote(it, r) });
   });
   let groups;
   if (P.quote.sectionBy === 'tab' && (P.boqTabs || []).length) {
@@ -45,7 +45,7 @@ function quoteNoteLines(P, R) {
   const q = P.quote, tpl = s => fillTpl(s, P, R), out = [];
   out.push(['공사기간', tpl(q.period)], ['결제조건', tpl(q.payment)], ['하자보증', tpl(q.warranty)]);
   const excl = lines(tpl(q.excl));
-  if (q.showExcluded) { const offs = P.items.filter(it => !it.on).map(it => it.name); if (offs.length) excl.push('견적 제외 항목: ' + offs.join(', ')); }
+  if (q.showExcluded) excl.push(...excludedLine(P));
   return { terms: out.filter(x => x[1]), incl: lines(tpl(q.incl)), excl, notes: lines(tpl(q.notes)) };
 }
 

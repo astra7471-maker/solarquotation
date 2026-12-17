@@ -150,8 +150,8 @@ function renderActual() {
   <div class="tbl-wrap act-sum-wrap"><table class="t act-sum">
     <thead><tr><th>구 분</th><th class="n">도급금액 (A)</th><th class="n">원가율 (B/A)</th><th class="n">실행예산 (B)</th><th class="n">이익률</th><th class="n">차액 (A − B)</th><th>비 고</th></tr></thead>
     <tbody>
-      <tr><td><b>입찰실행</b></td><td class="n">${cell('s:A')}</td><td class="n">${cell('s:r0')}</td><td class="n">${cell('s:B0')}</td><td class="n">${cell('s:m0')}</td><td class="n">${cell('s:d0')}</td><td class="small muted">${esc(M.B.label)} 견적의 예상 원가 (= 예상 실행 합계)</td></tr>
-      <tr class="main"><td><b>본실행</b></td><td class="n">${cell('s:A')}</td><td class="n">${cell('s:r1')}</td><td class="n">${cell('s:B1')}</td><td class="n">${cell('s:m1')}</td><td class="n">${cell('s:d1')}</td><td class="small muted">실행 입력분 + 미입력 항목은 예상 실행</td></tr>
+      <tr title="견적의 예상 원가 (= 예상 실행 합계)"><td><b>입찰실행</b></td><td class="n">${cell('s:A')}</td><td class="n">${cell('s:r0')}</td><td class="n">${cell('s:B0')}</td><td class="n">${cell('s:m0')}</td><td class="n">${cell('s:d0')}</td><td class="small muted">${esc(M.B.label)} 견적</td></tr>
+      <tr class="main" title="실행 입력분 + 미입력 항목은 예상 실행"><td><b>본실행</b></td><td class="n">${cell('s:A')}</td><td class="n">${cell('s:r1')}</td><td class="n">${cell('s:B1')}</td><td class="n">${cell('s:m1')}</td><td class="n">${cell('s:d1')}</td><td class="small muted">실행 ${nLines}줄 입력</td></tr>
     </tbody></table></div>
   <p class="act-note">${cell('s:note')}</p>
   <div class="subtabs" role="tablist" aria-label="실행 비교 보기">
@@ -226,15 +226,14 @@ function renderActCmp(M) {
   <div class="toolbar act-filter"><div class="subtabs-inline">${pills}</div><span class="spacer"></span><span class="small muted">보기</span>${cabSeg('data-actview', ACT_VIEWS, A.view)}</div>
   <div class="tbl-wrap"><table class="t act">
     <colgroup><col class="ac-no"><col><col class="ac-q"><col class="ac-u"><col class="ac-amt"><col class="ac-u"><col class="ac-amt"><col class="ac-q"><col class="ac-u"><col class="ac-amt2"><col class="ac-rate"><col class="ac-amt"><col class="ac-memo"></colgroup>
-    <thead><tr><th class="c">번호</th><th>품 명</th><th class="n">수 량</th><th class="n">견적 단가</th><th class="n">견적 금액</th><th class="n">예상 실행 단가</th><th class="n">예상 실행 금액</th><th class="n">실수량</th><th class="n">실행 단가</th><th class="n">실행 금액</th><th class="n" title="실행 ÷ 예상 실행">원가율</th><th class="n" title="예상 실행 − 실행">실행 손익</th><th>비 고</th></tr></thead>
+    <thead><tr><th class="c">번호</th><th>품 명</th><th class="n">수 량</th><th class="n">견적 단가</th><th class="n">견적 금액</th><th class="n">예상 실행 단가</th><th class="n">예상 실행 금액</th><th class="n" title="비워 두면 예상 수량. 여러 거래처로 나뉜 항목은 실행내역에서 줄을 나눈다">실수량</th><th class="n" title="비워 두면 예상 단가">실행 단가</th><th class="n">실행 금액</th><th class="n" title="실행 ÷ 예상 실행">원가율</th><th class="n" title="예상 실행 − 실행">실행 손익</th><th>비 고</th></tr></thead>
     <tbody>${body}</tbody>
     <tfoot>
       <tr class="total"><td></td><td colspan="3">계</td><td class="n">${cell('t:quote')}</td><td></td><td class="n">${cell('t:est')}</td><td colspan="2" class="small" style="text-align:right">본실행</td><td class="n">${cell('t:eac')}</td><td class="n">${cell('t:rate')}</td><td class="n">${cell('t:pl')}</td><td></td></tr>
       <tr class="sub2"><td></td><td colspan="3">부 가 세</td><td class="n">${cell('t:quoteV')}</td><td></td><td class="n">${cell('t:estV')}</td><td colspan="2"></td><td class="n">${cell('t:eacV')}</td><td></td><td class="n">${cell('t:plV')}</td><td></td></tr>
       <tr class="sub2"><td></td><td colspan="3">합 계</td><td class="n">${cell('t:quoteT')}</td><td></td><td class="n">${cell('t:estT')}</td><td colspan="2"></td><td class="n">${cell('t:eacT')}</td><td></td><td class="n">${cell('t:plT')}</td><td></td></tr>
     </tfoot>
-  </table></div>
-  <p class="small muted" style="margin:8px 2px 0">실행 단가만 넣으면 예상 수량으로, 실수량만 넣으면 예상 단가로 계산합니다 · 여러 거래처로 나뉜 항목은 실행내역에서 줄을 나눠 넣으세요</p>`;
+  </table></div>`;
 }
 function actLinkOptions(selected, M) {
   let h = '';
@@ -270,9 +269,9 @@ function renderActLines(M) {
         <td class="row-act"><button type="button" class="icon-btn" data-act="actDel" data-id="${esc(r.id)}" aria-label="실행 줄 삭제" title="삭제">✕</button></td></tr>`;
     });
   });
-  if (!body) body = '<tr><td colspan="12" class="muted" style="padding:16px">실행 줄이 없습니다 — 예산-실행 비교 표에 바로 넣거나, 붙여넣기·베텔게우스에서 가져오세요</td></tr>';
+  if (!body) body = '<tr><td colspan="12" class="muted" style="padding:16px">실행 줄 없음</td></tr>';
   return `
-  <div class="toolbar act-filter"><span class="small muted">발주·계약 단위로 한 줄씩 · 연결 항목으로 예산-실행 비교에 합산 · 연결 항목이 '추가 공사비'인 줄은 비고에 발생 사유</span><span class="spacer"></span><button type="button" class="btn sm" data-act="actAddLine0">＋ 실행 줄</button></div>
+  <div class="toolbar act-filter"><span class="spacer"></span><button type="button" class="btn sm" data-act="actAddLine0" title="발주·계약 단위로 한 줄씩 적고 연결 항목을 고르면 예산-실행 비교에 합산한다. 연결 항목이 ‘추가 공사비’인 줄은 비고에 발생 사유를 적는다">＋ 실행 줄</button></div>
   <div class="tbl-wrap"><table class="t act act-lines">
     <colgroup><col><col class="ac-spec"><col class="ac-unit"><col class="ac-q"><col class="ac-u"><col class="ac-amt2"><col class="ac-link"><col class="ac-ref"><col class="ac-v"><col class="ac-note"><col class="ac-date"><col class="ac-x"></colgroup>
     <thead><tr><th>명 칭</th><th>규 격</th><th>단위</th><th class="n">수 량</th><th class="n">단 가</th><th class="n">금 액</th><th>연결 항목</th><th>근 거</th><th>매입처</th><th>비 고</th><th>일자</th><th></th></tr></thead>
@@ -290,7 +289,7 @@ function actOutMap(M) {
   o.set('s:B0', [fmt(M.estExec)]); o.set('s:r0', [pct(M.estExec, A)]); o.set('s:m0', [pct(A - M.estExec, A)]); o.set('s:d0', [fmt(A - M.estExec)]);
   o.set('s:B1', [fmt(T.eac), rcls(T.eac, M.estExec)]); o.set('s:r1', [pct(T.eac, A), rcls(T.eac, M.estExec)]); o.set('s:m1', [pct(A - T.eac, A)]); o.set('s:d1', [fmt(A - T.eac), A - T.eac < 0 ? 'over' : '']);
   const d = M.estExec - T.eac, nAct = S.P.actual.rows.length;
-  o.set('s:note', [nAct ? `입찰실행 대비 본실행 ${fmtEok(Math.abs(d), 2)} ${d >= 0 ? '절감' : '증가'} · 실행 ${nAct}줄 입력 (예상 실행의 ${pct(T.covered, M.estExec)} 반영) · 준공추정 목표 원가율 ${pct(T.eac, A)}` : '실행 금액을 넣으면 본실행이 바뀝니다 — 아직은 입찰실행과 같습니다']);
+  o.set('s:note', [nAct ? `입찰실행 대비 본실행 ${fmtEok(Math.abs(d), 2)} ${d >= 0 ? '절감' : '증가'} · 예상 실행의 ${pct(T.covered, M.estExec)} 입력 · 준공추정 목표 원가율 ${pct(T.eac, A)}` : '']);
   const rowOut = x => {
     const k = 'i:' + x.key;
     o.set(k + ':act', [x.has ? fmt(x.act) : '–']);

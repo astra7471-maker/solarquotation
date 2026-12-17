@@ -42,6 +42,11 @@ const ADV_FIELDS = [
     ['gcrOut', '지면피복률 (GCR)', '', '', d => d.gcrBy === 'tilt'],
     ['areaExtra', '부대면적 비율', ''],
   ]],
+  ['인버터', [
+    ['invKWs', '인버터 용량', 'kW', '', d => d.inv === 'string'], ['invKWc', '인버터 용량', 'kW', '', d => d.inv === 'central'],
+    ['invKva', '인버터 최대 출력', 'kVA', '', d => d.inv === 'string'], ['invVac', '인버터 교류 전압', 'V', '', d => d.inv === 'string'],
+    ['strPerCB', '접속반당 스트링', '회로', '', d => d.inv === 'central'],
+  ]],
   ['토목', [
     ['roadPerMW', '내부도로', 'm/MW'], ['drainPerMW', '배수로', 'm/MW'], ['fenceFactor', '울타리 형상계수', ''], ['cctvSpacing', 'CCTV 간격', 'm'],
     ['earthDepth', '평균 절·성토 깊이', 'm'], ['slopeRatio', '사면 면적 비율', ''],
@@ -50,18 +55,15 @@ const ADV_FIELDS = [
     ['accessM', '진입도로', 'm'], ['omBldgPy', '관리동', '평'], ['storePy', '창고', '평'], ['modPerFEU', '컨테이너당 모듈', '장'],
   ]],
 ];
-/* 전기 설계: 전압 등급별 구역 (설계변수 · 물량 · 케이블 후보) */
+/* 전선 물량 · 단가: 전압 등급별 구역 (설계변수 · 물량 · 케이블 후보) */
 const ELEC_CLASSES = [
-  { id: 'dclv', name: 'DC LV', sub: '1.5kV 이하', cat: 'C',
-    fields: [['modPerStr', '스트링당 모듈', '장'], ['strPerCB', '접속반당 스트링', '회로', '', d => d.inv === 'central']],
+  { id: 'dclv', name: 'DC LV', sub: '1.5kV 이하', cat: 'C', fields: [],
     tiles: [['스트링', 'v:strings', '개'], ['접속반', 'v:combiners', '면', d => d.inv === 'central']],
     volts: ['DC 1.5kV', 'DC 1kV'], types: ['H1Z2Z2-K', 'PV1-F', 'F-CV'], sizes: ['1C 4㎟', '1C 6㎟', '1C 10㎟', '1C 120㎟', '1C 240㎟', '1C 300㎟'],
     neu: { volt: 'DC 1.5kV', type: 'H1Z2Z2-K', mat: 'Cu', size: '1C 6㎟', basis: 'total', len: 0 }, price: 1650,
     accKinds: ['MC4 커넥터', 'Y 분기 커넥터', '압착단자'], accSizes: ['암/수 1세트', '4㎟', '6㎟'],
     accNeu: { kind: 'MC4 커넥터', volt: 'DC 1.5kV', size: '암/수 1세트', basis: 'string', per: 2 }, accPrice: 2600 },
-  { id: 'aclv', name: 'AC LV', sub: '1kV 이하', cat: 'C',
-    fields: [['invKWs', '인버터 용량', 'kW', '', d => d.inv === 'string'], ['invKWc', '인버터 용량', 'kW', '', d => d.inv === 'central'],
-      ['invKva', '인버터 최대 출력', 'kVA', '', d => d.inv === 'string'], ['invVac', '인버터 교류 전압', 'V', '', d => d.inv === 'string']],
+  { id: 'aclv', name: 'AC LV', sub: '1kV 이하', cat: 'C', fields: [],
     tiles: [['인버터', 'v:inverters', '대']],
     volts: ['AC 0.6/1kV', 'AC 380/220V'], types: ['F-CV', 'TFR-CV', 'CV', 'HFIX'], sizes: ['3C 25㎟', '3C 95㎟', '3C 150㎟', '3C 185㎟', '3C 240㎟', '1C 240㎟ × 3'],
     neu: { volt: 'AC 0.6/1kV', type: 'F-CV', mat: 'Cu', size: '3C 25㎟', basis: 'total', len: 0 }, price: 19000,
@@ -108,7 +110,7 @@ const CABLE_DEFAULTS = {
 function cableSpec(c) { return [c.type, c.volt, c.mat, c.size].filter(Boolean).join(' '); }
 function cableBasisText(c) {
   const b = CABLE_BASIS[c.basis] || CABLE_BASIS.total;
-  return b[1] ? b[0] + ' ' + (+c.len || 0) + 'm' : (c.wire ? '배선 계획 · ' : '') + '총 ' + (+c.len || 0) + 'm';
+  return b[1] ? b[0] + ' ' + (+c.len || 0) + 'm' : (c.wire ? '배선 계획 · ' : '') + '총 ' + (+c.len || 0).toLocaleString('ko-KR') + 'm';
 }
 /* 접속재: 수량 기준 × 개수 */
 const ACC_BASIS = {
@@ -408,9 +410,9 @@ function normalizeProject(p) {
   out.revs = Array.isArray(p && p.revs) ? p.revs.filter(r => r && r.snap && r.sum) : [];
   out.actual = normalizeActual(p && p.actual);
   out.wiring = { state: p && p.wiring && p.wiring.state && typeof p.wiring.state === 'object' && Array.isArray(p.wiring.state.scenarios) ? p.wiring.state : null };
-  const dwg = wireDrawingOf(p && p.wiring && p.wiring.drawing);   // 도면에서 읽은 배치(모양이 맞을 때만)
-  if (dwg) out.wiring.drawing = dwg;
+  if (wirePlanOf(p)) out.wiring.drawing = { plan: wirePlanOf(p) };   // 견적기 1.9.5~1.9.8 에서 도면을 넣어 저장한 견적(20-drawing.js)
   if (out.design.wire && typeof out.design.wire !== 'object') delete out.design.wire;
+  if (out.design.wire) out.design.wire = wireKeyNow(out.design.wire);
   wireDrop33(out);   // 예전 버전에서 33kV 내부망 안을 반영해 둔 견적은 그 반영을 걷어 낸다(내부망은 22.9kV 만 다룬다)
   return out;
 }

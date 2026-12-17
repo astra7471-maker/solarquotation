@@ -1,0 +1,16 @@
+{
+  "name": "solarquotation",
+  "private": true,
+  "description": "PV 원가견적기 소스",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "test": "node --test planner/test/*.test.js tools/test/*.test.mjs",
+    "check": "npm run build && node tools/check.mjs",
+    "bench": "node tools/bench.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.65.1"
+  }
+}

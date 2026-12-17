@@ -196,7 +196,7 @@ function metalMerge(got, now) {
   }
   let n = 0;
   for (const s in staged) for (const m in staged[s]) { Metals.by[s][m] = staged[s][m]; Metals.added[s][m] = staged[s][m]; n++; }
-  if (n) Metals.rev++;
+  if (n) { Metals.rev++; wireSend('design'); }   // 배선 화면의 케이블 단가도 바로 새 시세로
   return { n, err: '' };
 }
 

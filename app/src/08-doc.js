@@ -44,7 +44,7 @@ function boqDocRows() {
     let sum = 0;
     items.forEach(it => {
       const r = R.rows[it.id], unit = split ? r.unit : r.qUnit, amt = split ? r.amt : r.qAmt; sum += amt;
-      rows.push({ type: 'item', no: ++no, name: it.name, spec: it.spec, unit: it.unit, qty: r.qty, price: unit, amt, note: it.basis + (it.unit === '평' ? ' · ' + fmt(r.qty * 3.305785) + '㎡' : '') });
+      rows.push({ type: 'item', no: ++no, name: it.name, spec: it.spec, unit: it.unit, qty: r.qty, price: unit, amt, note: itemBasis(it) + (it.unit === '평' ? ' · ' + fmt(r.qty * 3.305785) + '㎡' : '') });
     });
     rows.push({ type: 'sum', label: '소계', amt: sum });
   });
@@ -58,6 +58,11 @@ function boqDocRows() {
   return rows;
 }
 
+/* 원가 내역에서 뺀 항목. 배선안을 반영하면서 스스로 꺼 둔 ‘평균 길이’ 전선 행(wireOff)은 반영한 배선안의 행이 대신하므로 뺀 것이 아니다 */
+function excludedLine(P) {
+  const names = [...new Set(P.items.filter(it => !it.on && !it.wireOff).map(it => it.name).filter(Boolean))];
+  return names.length ? ['견적 제외 항목: ' + names.join(', ')] : [];
+}
 function buildDoc() { const l = S.P.quote.layout; return l === 'summary' ? buildSummaryDoc() : l === 'internal' ? buildInternalDoc() : buildFormDoc(); }
 function buildSummaryDoc() {
   const P = S.P, R = S.R, q = P.quote, co = S.cfg.company, V = R.V;
@@ -65,10 +70,7 @@ function buildSummaryDoc() {
   const vatOn = P.pricing.vatOn;
   const headAmt = vatOn ? R.total : R.supply;
   const excl = lines(tpl(q.excl));
-  if (q.showExcluded) {
-    const offs = P.items.filter(it => !it.on).map(it => it.name);
-    if (offs.length) excl.push('견적 제외 항목: ' + offs.join(', '));
-  }
+  if (q.showExcluded) excl.push(...excludedLine(P));
   if (!vatOn) excl.push('부가가치세 별도');
   const ul = arr => arr.length ? '<ul>' + arr.map(s => `<li>${esc(s)}</li>`).join('') + '</ul>' : '<p class="note-sm">없음</p>';
   const sum = summaryRows();
@@ -157,7 +159,7 @@ function buildSummaryDoc() {
 function docCss() {
   const css = Array.from(document.styleSheets).flatMap(sh => { try { return Array.from(sh.cssRules); } catch (e) { return []; } })
     .map(r => r.cssText).filter(t => /^\.paper/.test(t));
-  return `:root{--font-ui:"IBM Plex Sans KR","Malgun Gothic","Apple SD Gothic Neo",sans-serif;--font-doc:"Noto Serif KR","Batang",serif}
+  return `:root{--font-ui:Pretendard,system-ui,sans-serif;--font-doc:var(--font-ui)}
 body{margin:0;background:#e9ebee;font-family:var(--font-ui)}*{box-sizing:border-box}
 ${css.join('\n')}
 .paper{margin:16px auto}
@@ -169,7 +171,7 @@ ${css.join('\n')}
 function docHtml() {
   return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(S.P.quote.quoteNo + ' ' + S.P.info.name)}</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&family=Noto+Serif+KR:wght@700&display=swap">
+${(document.getElementById('pvTypeface') || {}).outerHTML || ''}
 <style>${docCss()}</style></head><body>${buildDoc().join('')}</body></html>`;
 }
 

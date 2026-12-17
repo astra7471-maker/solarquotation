@@ -1,9 +1,6 @@
 /* ───────────── 파일 저장 · 내보내기 ───────────── */
 const LIBS = {
-  xlsx: DESK ? 'lib/xlsx.bundle.js' : 'https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js',   // SheetJS + 셀 서식
-  h2c: 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',
-  jspdf: 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
-  dwg: DESK ? 'lib/dwg.bundle.js' : 'wiring/dwg.bundle.js',   // 도면 읽기(DWG·DXF → 구조물 배치 · 20-dwg.js)
+  xlsx: 'lib/xlsx.bundle.js',   // SheetJS + 셀 서식. 브라우저에서 열어도 함께 묶은 파일을 쓴다
 };
 function loadScript(src) {
   return new Promise((res, rej) => {
@@ -50,7 +47,7 @@ async function withBusy(btn, label, fn) {
   if (btn) { btn.disabled = false; btn.textContent = old; }
 }
 
-/* src: 버전 견적서처럼 미리 만든 문서 {html, pages, name} */
+/* src: 버전 견적서처럼 미리 만든 문서 {html, name} */
 async function exportPdf(btn, src) {
   const name = (src && src.name) || baseFileName();
   if (DESK && DESK.printPdf) {
@@ -60,31 +57,17 @@ async function exportPdf(btn, src) {
     });
     return;
   }
-  await withBusy(btn, 'PDF 만드는 중…', async () => {
-    await Promise.all([loadScript(LIBS.h2c), loadScript(LIBS.jspdf)]);
-    if (document.fonts && document.fonts.ready) await document.fonts.ready;
-    const host = document.createElement('div');
-    host.style.cssText = 'position:fixed;left:-20000px;top:0;width:1200px;background:#fff;';
-    host.innerHTML = (src ? src.pages : buildDoc()).join('');
-    document.body.appendChild(host);
-    try {
-      const { jsPDF } = window.jspdf;
-      let pdf = null;
-      const pages = $$('.paper', host);
-      for (const el of pages) {
-        el.style.margin = '0'; el.style.boxShadow = 'none';
-        const land = el.dataset.orient === 'l';
-        const canvas = await window.html2canvas(el, { scale: 2, backgroundColor: '#ffffff', logging: false, useCORS: true });
-        const pw = land ? 297 : 210, ph = land ? 210 : 297;
-        if (!pdf) pdf = new jsPDF({ orientation: land ? 'l' : 'p', unit: 'mm', format: 'a4', compress: true });
-        else pdf.addPage('a4', land ? 'l' : 'p');
-        let w = pw, h = canvas.height * pw / canvas.width;
-        if (h > ph) { h = ph; w = canvas.width * ph / canvas.height; }
-        pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', (pw - w) / 2, 0, w, h);
-      }
-      await saveFile(name + '.pdf', pdf.output('arraybuffer'), 'application/pdf');
-    } finally { host.remove(); }
-  });
+  printFrame(src ? src.html : docHtml());
+}
+/* 브라우저에서 열었을 때: 인쇄 창에서 PDF 로 저장한다 */
+function printFrame(html) {
+  const f = document.createElement('iframe');
+  f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+  f.onload = async () => {
+    if (f.contentDocument && f.contentDocument.fonts) await f.contentDocument.fonts.ready;
+    if (f.isConnected) { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 60000); }
+  };
+  f.srcdoc = html; document.body.appendChild(f);
 }
 
 async function exportHtml(btn) { await withBusy(btn, '만드는 중…', () => saveFile(baseFileName() + '.html', docHtml(), 'text/html')); }
@@ -141,7 +124,7 @@ function buildXlsx() {
     // 3. 원가 내역 (내부용)
     const s3 = [['공종', '품명', '규격', '단위', '수량', '수량 산식', '원가 단가', '원가 금액', '견적 단가', '견적 금액', '공급처', '포함', '산출근거']];
     const catLabel = {}; P.cats.forEach((c, i) => { catLabel[c.id] = catCode(i) + '. ' + c.name; });
-    P.items.forEach(it => { const r = R.rows[it.id]; s3.push([catLabel[it.cat] || it.cat, it.name, it.spec, it.unit, Math.round(r.qty * 1000) / 1000, it.q == null ? it.f : '(직접입력)', r.unit, r.amt, r.qUnit, r.qAmt, it.vendor || '', it.on ? 'O' : 'X', it.basis]); });
+    P.items.forEach(it => { const r = R.rows[it.id]; s3.push([catLabel[it.cat] || it.cat, it.name, it.spec, it.unit, Math.round(r.qty * 1000) / 1000, it.q == null ? it.f : '(직접입력)', r.unit, r.amt, r.qUnit, r.qAmt, it.vendor || '', it.on ? 'O' : 'X', itemBasis(it)]); });
     const sumRow = (label, v, extra) => { const row = ['', label, '', '', '', '', '', v]; if (extra != null) row.push('', extra); s3.push(row); };
     s3.push([]); sumRow('원가 합계', R.cost);
     R.risk.forEach(x => sumRow(x.name + ' (' + x.pct + '%)', x.amt));
@@ -173,10 +156,11 @@ $('#fileImport').addEventListener('change', e => {
   rd.onload = () => {
     try {
       const o = JSON.parse(rd.result);
-      const p = normalizeProject(o.project || o);
-      if (!Array.isArray(p.items) || !p.design) throw new Error('형식 오류');
+      const raw = o && (o.project || o);
+      if (!raw || typeof raw !== 'object' || !Array.isArray(raw.items) || !raw.design) throw new Error('형식 오류');
+      const p = normalizeProject(raw), wired = raw.scope === 'elec';   // 배선 계획 프로그램의 백업이면 전기 공종만 들어 있다
       p.id = uid('p_'); p.info.name = (p.info.name || '가져온 견적') + ' (가져옴)'; p.sample = false;
-      S.P = p; recompute(); touch(); S.tab = 'design'; render(); toast('JSON 파일을 불러왔습니다');
+      S.P = p; recompute(); touch(); S.tab = 'design'; render(); toast(wired ? '배선 계획 프로젝트를 견적으로 가져왔습니다' : 'JSON 파일을 불러왔습니다');
     } catch (er) { toast('이 파일은 견적 백업 형식이 아닙니다'); }
     e.target.value = '';
   };
@@ -217,7 +201,7 @@ function openNewDialog() {
     <div class="grid" style="gap:10px">
       <div class="field"><label for="nwName">프로젝트명</label><input class="inp" id="nwName" value="○○ 태양광발전소 EPC"></div>
       <div class="grid cols-2" style="gap:10px">
-        <div class="field"><label for="nwCap">설비용량</label><div class="unit-wrap"><input class="inp num" id="nwCap" inputmode="decimal" value="100"><span class="u">MW</span></div></div>
+        <div class="field"><label for="nwCap">목표 DC 용량</label><div class="unit-wrap"><input class="inp num" id="nwCap" inputmode="decimal" value="100"><span class="u">MWp</span></div></div>
         <div class="field"><label for="nwKv">연계 전압</label><select class="sel" id="nwKv"><option value="22.9">22.9kV</option><option value="154" selected>154kV</option><option value="345">345kV</option></select></div>
       </div>
       <div class="field"><label>시작 값</label>
@@ -283,7 +267,7 @@ function handleAct(act, el) {
   else if (act === 'importJson') $('#fileImport').click();
   else if (act === 'openProjects') openProjects();
   else if (act === 'dupProject') {
-    const p = normalizeProject(clone(S.P)); p.id = uid('p_'); p.info.name += ' (복사본)'; p.createdAt = Date.now(); p.revs = []; p.actual = normalizeActual(null);
+    const p = normalizeProject(clone(S.P)); p.id = uid('p_'); p.info.name += ' (복사본)'; p.createdAt = Date.now(); p.revs = []; delete p.from; p.actual = normalizeActual(null);
     S.P = p; recompute(); touch(); render(); toast('복사본을 만들었습니다');
   } else if (act === 'saveDefaults') {
     const prev = S.cfg.template ? clone(S.cfg.template) : null;
@@ -301,14 +285,20 @@ function handleAct(act, el) {
 }
 
 /* ───────────── 시작 ───────────── */
+/* 마지막에 보던 탭 */
+function lastTab() {
+  try { let t = sessionStorage.getItem(LS + 'tab'); if (t === 'price') t = 'quote'; if (t && TABS.some(x => x[0] === t)) S.tab = t; } catch (e) { /* 무시 */ }
+}
 async function boot() {
+  // 첫 견적서의 쪽 나눔을 실제 내장 글꼴로 잰다
+  if (document.fonts) await document.fonts.load('13px Pretendard', '견적 0123').catch(() => {});
   if (Store.initDesktop()) {
     const cfgD = await Store.loadCfg(); if (cfgD) S.cfg = normalizeCfg(cfgD);
     const list = await Store.list(), lastId = lsGet('last');
     const target = list.find(m => m.id === lastId) || list[0];
     S.P = target ? await Store.load(target.id) : null;
     if (!S.P) S.P = newProject({ sample: true, name: '예시 · ○○ 100MWp 태양광발전소 EPC' });
-    try { let t = sessionStorage.getItem(LS + 'tab'); if (t === 'price') t = 'quote'; if (t && TABS.some(x => x[0] === t)) S.tab = t; } catch (e) { /* 무시 */ }
+    lastTab();
     recompute(); render(); setSaveState(S.P.sample ? 'sample' : 'desktop');
     histReset(); deskInit();
     return;
@@ -317,7 +307,7 @@ async function boot() {
   if (cfgL) S.cfg = normalizeCfg({ company: Object.assign(clone(DEFAULT_COMPANY), cfgL.company || {}), template: cfgL.template || null, equip: cfgL.equip || null });
   const lastId = lsGet('last'), lp = lastId ? lsGet('p.' + lastId) : null;
   S.P = lp ? normalizeProject(lp) : newProject({ sample: true, name: '예시 · ○○ 100MWp 태양광발전소 EPC' });
-  try { let t = sessionStorage.getItem(LS + 'tab'); if (t === 'price') t = 'quote'; if (t && TABS.some(x => x[0] === t)) S.tab = t; } catch (e) { /* 무시 */ }
+  lastTab();
   recompute(); render();
   setSaveState(S.P.sample ? 'sample' : 'local');
   histReset();

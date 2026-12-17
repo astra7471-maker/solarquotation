@@ -97,6 +97,33 @@ function gcrOf(d) {
   return Math.min(GCR_MAX, pos(d.gcr, 0.4));
 }
 
+// 개별 발전소에서 남은 용량을 다른 발전소의 한 스트링으로 합하지 않는다.
+function plantBlocks(d) {
+  if (d.plantBy !== 'custom') return null;
+  const amounts=d.plantSizes, central=d.inv==='central';
+  if (!Array.isArray(amounts) || amounts.length<2 || amounts.length>400 ||
+    amounts.some(v=>!Number.isFinite(v)||v<=0||v>500))return null;
+  const per=Math.max(1,Math.round(pos(d.modPerStr,26))), wp=pos(d.modW,640)*per;
+  const kw=central?pos(d.invKWc,4400):pos(d.invKWs,350);
+  const kva=1000*(central?pos(d.mvaC,4.4):pos(d.mvaS,6.6));
+  const perStation=Math.max(1,Math.floor(kva/kw+1e-9));
+  return amounts.map(mw=>{
+    const strings=Math.floor(mw*1e6/wp+1e-9);
+    const dc=strings*wp/1000;
+    const inv=Math.max(1,Math.floor(dc/kw+1e-9));
+    const devices=central?Math.ceil(strings/Math.max(1,Math.round(pos(d.strPerCB,24)))):inv;
+    const stations=central?Math.ceil(dc/kva-1e-9):Math.ceil(inv/perStation);
+    return {mw,strings,inv,devices,stations};
+  });
+}
+function blockIssue(d,parts) {
+  if(!parts)return '발전소별 용량 2~400개 입력';
+  if(Math.abs(parts.reduce((n,b)=>n+b.mw,0)-d.dcMWp)>1e-7)return '분할 합계와 목표 DC 불일치';
+  const i=parts.findIndex(b=>b.strings<b.devices || b.devices<b.stations || !b.strings);
+  if(i>=0)return (i+1)+'번 발전소 · 스트링 수와 기기 용량 확인';
+  if(parts.reduce((n,b)=>n+b.stations,0)>400)return '수배전반 400기 초과';
+  return '';
+}
 function derive(d) {
   const V = {};
   const isFixed = 1, isTracker = 0;   // 국내: 고정식만 사용
@@ -107,11 +134,12 @@ function derive(d) {
   const modW = pos(d.modW, 640), perStr = Math.max(1, Math.round(pos(d.modPerStr, 26)));
   // 단위 발전소로 나눈 단지(plantBy = 'unit'): 발전소마다 따로 스트링·인버터·수배전반을 잡고 발전소 수를 곱한다.
   // 한 발전소면 plants = 0 이고 나누는 수 k = 1 이라 예전 식과 같다.
-  const plants = d.plantBy === 'unit' ? Math.max(1, Math.ceil(pos(d.dcMWp, 1) / pos(d.unitMW, 1) - 1e-9)) : 0;
+  const blocks=plantBlocks(d), sum=fn=>blocks.reduce((s,b)=>s+fn(b),0);
+  const plants = blocks ? blocks.length : d.plantBy === 'unit' ? Math.max(1, Math.ceil(pos(d.dcMWp, 1) / pos(d.unitMW, 1) - 1e-9)) : 0;
   const k = plants || 1;
   // 설비용량(나눈 단지는 발전소 하나의 몫)을 넘지 않는 최대: 스트링·인버터 모두 내림
   const strU = Math.max(1, Math.floor(pos(d.dcMWp, 1) / k * 1e6 / (modW * perStr) + 1e-9));
-  const strings = k * strU;
+  const strings = blocks ? sum(b=>b.strings) : k * strU;
   const modules = strings * perStr;
   const dcWp = modules * modW;
   const dcMWp = dcWp / 1e6;
@@ -120,30 +148,30 @@ function derive(d) {
   const invFit = Math.floor(dcU / invKW + 1e-9);     // 국내: DC/AC = 1, 인버터 ≤ 모듈 용량
   // 인버터 대수: 자동이면 모듈 용량을 넘지 않는 최대. 무효전력 여유 등으로 더 넣을 때는 직접 정한 대수를 쓴다
   // (나눈 단지는 발전소 하나당 invPer, 한 발전소는 전체 대수 invAll. 0 이면 자동)
-  const invSet = Math.max(0, Math.round(nn(plants ? d.invPer : d.invAll)));
+  const invSet = blocks ? 0 : Math.max(0, Math.round(nn(plants ? d.invPer : d.invAll)));
   const invU = invSet > 0 ? invSet : Math.max(1, invFit);
-  const inverters = k * invU;
+  const inverters = blocks ? sum(b=>b.inv) : k * invU;
   // 나눈 단지에서 인버터 한 대가 발전소 하나의 모듈 용량보다 크면 교류 용량은 모듈 용량까지만 본다(인버터 용량을 줄여야 하는 경우)
-  const acKW = k * (plants && invFit < 1 && !invSet ? dcU : invU * invKW), acMW = acKW / 1000;
+  const acKW = blocks ? inverters * invKW : k * (plants && invFit < 1 && !invSet ? dcU : invU * invKW), acMW = acKW / 1000;
   // 내보내는 유효전력은 모듈 용량까지다: 인버터를 더 넣어도 늘지 않는다(주변압기와 전용선로 회선은 이 값으로 잡는다)
-  const outMW = Math.min(acKW, dcWp / 1000) / 1000;
+  const outMW = (blocks ? sum(b=>Math.min(b.inv*invKW,b.strings*modW*perStr/1000)) : Math.min(acKW, dcWp / 1000)) / 1000;
   const perTbl = pos(d.tblFixed, 52);
-  const tables = k * Math.ceil(strU * perStr / perTbl);
+  const tables = blocks ? sum(b=>Math.ceil(b.strings*perStr/perTbl)) : k * Math.ceil(strU * perStr / perTbl);
   const piles = tables * Math.round(nn(d.pileFixed));
-  const combiners = isCentral ? k * Math.ceil(strU / pos(d.strPerCB, 24)) : 0;
+  const combiners = isCentral ? (blocks ? sum(b=>b.devices) : k * Math.ceil(strU / pos(d.strPerCB, 24))) : 0;
   // 스테이션(수배전반) 1기 용량: 나눈 단지는 발전소마다 1기이고, 그 발전소의 인버터 정격 합을 덮는 값(0.1 MVA 올림)
   const mvaIn = isString ? pos(d.mvaS, 6.6) : pos(d.mvaC, 4.4);
   // (인버터를 더 넣은 경우에는 모듈 용량 ÷ 설계 역률까지만 본다)
-  const mva = plants ? Math.max(0.1, Math.ceil(Math.min(acKW / k, dcU / Math.min(1, pos(d.pf, 0.95))) / 100 - 1e-9) / 10) : mvaIn;
+  const mva = blocks ? mvaIn : plants ? Math.max(0.1, Math.ceil(Math.min(acKW / k, dcU / Math.min(1, pos(d.pf, 0.95))) / 100 - 1e-9) / 10) : mvaIn;
   // 배선 계획을 반영했으면 스테이션·피더 수와 트렌치 길이는 그 결과를 쓴다.
   // 반영한 뒤 설비용량이 바뀌면 다시 반영할 때까지 용량에 비례해 환산한다.
   const wire = d.wire && d.wire.on ? d.wire : null;
   const wireScale = wire && wire.baseWp > 0 ? dcWp / wire.baseWp : 1;
-  const stations = plants ? plants : wire && wire.stations > 0 ? Math.max(1, Math.round(wire.stations * wireScale)) : Math.ceil(acKW / (mva * 1000) - 1e-9);
+  const stations = blocks ? sum(b=>b.stations) : plants ? plants : wire && wire.stations > 0 ? Math.max(1, Math.round(wire.stations * wireScale)) : Math.ceil(acKW / (mva * 1000) - 1e-9);
   const stationKVA = stations * mva * 1000;
   // 피더: 배선 계획 값, 없으면 '피더당 스테이션'. 나눈 단지는 작은 수배전반이 많으므로 같은 피더 용량(피더당 스테이션 × 스테이션 용량 입력값)에 들어가는 만큼 묶는다
   const stPerFeeder = plants ? Math.max(1, Math.floor(pos(d.stPerFeeder, 5) * mvaIn / mva + 1e-9)) : pos(d.stPerFeeder, 5);
-  const feeders = wire && wire.feeders > 0 ? Math.max(1, Math.ceil(wire.feeders * wireScale - 1e-9)) : Math.ceil(stations / stPerFeeder);
+  const feeders = wire && wire.feeders > 0 ? Math.max(1, Math.ceil(wire.feeders * wireScale - 1e-9)) : blocks ? sum(b=>Math.ceil(b.stations/stPerFeeder)) : Math.ceil(stations / stPerFeeder);
   // 주변압기: 필요 용량(AC ÷ 역률)을 1대 최대 용량 이하로 나눠 표준 용량으로 올림
   const mptReq = outMW / pos(d.pf, 0.95);
   const mptN = isHV ? Math.max(1, Math.ceil(mptReq / pos(d.mptUnit, 150) - 1e-9)) : 0;
@@ -175,8 +203,9 @@ function derive(d) {
   Object.assign(V, {
     isFixed, isTracker, isString, isCentral, v229, v154, v345, isHV, lineOH, lineUG,
     modules, strings, dcWp, dcMWp, dcKW: dcWp / 1000, invKW, inverters, acKW, acMW, tables, piles, combiners,
-    plants, strPerPlant: plants ? strU : 0, invPerPlant: plants ? invU : 0, unitKW: plants ? dcU : 0, invOver: plants && invFit < 1 && !invSet ? 1 : 0, stationMVA: mva,
-    invSet: invSet > 0 ? 1 : 0, invAuto: Math.max(1, invFit), outMW,
+    plants, strPerPlant: plants&&!blocks ? strU : 0, invPerPlant: plants&&!blocks ? invU : 0, unitKW: plants&&!blocks ? dcU : 0,
+    invOver: blocks ? +blocks.some(b=>b.inv*invKW>b.strings*modW*perStr/1000+1e-6) : plants && invFit < 1 && !invSet ? 1 : 0, stationMVA: mva,
+    invSet: invSet > 0 ? 1 : 0, invAuto: blocks ? inverters : Math.max(1, invFit), outMW,
     stations, stationKVA, feeders, mptN, mptUnitMVA, mptMVA, gisBays, mvPanels, circuits, lineKm: nn(d.lineKm),
     dcCableM: strings * nn(d.dcLenPerStr), dcMainM: combiners * nn(d.dcMainLen),
     lvCableM: isString ? inverters * nn(d.lvLenPerInv) : 0,

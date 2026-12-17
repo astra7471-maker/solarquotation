@@ -192,7 +192,7 @@ document.addEventListener('click', e => {
   switch (a.dataset.act) {
     case 'revSave': openFreezeDialog(); break;
     case 'revCmp': openRevCompare(id || null, 'cur'); break;
-    case 'revPdf': if (rev) exportPdf(a, withRev(rev, () => (DESK && DESK.printPdf ? { html: docHtml(), name: baseFileName() } : { pages: buildDoc(), name: baseFileName() }))); break;
+    case 'revPdf': if (rev) exportPdf(a, withRev(rev, () => ({ html: docHtml(), name: baseFileName() }))); break;
     case 'revXlsx': if (rev) exportXlsx(a, rev); break;
     case 'revRestore': if (rev) restoreRev(id); break;
     case 'revDel': if (rev) deleteRev(id); break;
