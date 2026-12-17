@@ -24,6 +24,11 @@ function wireLabel(name) {
 }
 function wireOn(d) { return d && d.wire && d.wire.on ? d.wire : null; }
 function wireRow(it) { return !!(it && it.cable && it.cable.wire); }   // 배선안이 만든 케이블 행
+/* 내보내는 산출근거. 배선안을 반영해 두면 트렌치 길이는 배치에서 오므로 기본 문구를 그렇게 바꿔 적는다 */
+function itemBasis(it) {
+  const w = wireOn(S.P.design), auto = it.q == null || it.q === '';
+  return w && w.trenchM >= 0 && auto && it.f === 'trenchM' && it.basis === '설비용량 × MW당 길이' ? '배선 계획' : it.basis || '';
+}
 function wireFreeItems(items) {
   return (items || []).filter(it => !wireRow(it)).map(it => {
     if (!it.wireOff) return it;
@@ -384,8 +389,8 @@ function wirePaint() {
   const same = !!(w && x) && !wireStale() && wireIsApplied(x) && Math.abs(diff) < 1, gap = fit ? wireGap(x) : '';
   $('#wireInfo').className = 'wire-state' + (warn ? ' warn' : '');
   $('#wireInfo').title = tip || '';
-  $('#wireInfo').innerHTML = `<span>${text}</span>` + (gap ? `<span class="wire-short">${gap}</span>` : now ? `<span class="wire-diff" title="직접 원가: 지금 견적 → 이 안을 반영한 견적">직접 원가 ${same || Math.abs(diff) < 5e6 ? `<b>${fmtFixed(now.R.cost / 1e8, 1)}억원</b>`
-    : `${fmtFixed(S.R.cost / 1e8, 1)} → <b>${fmtFixed(now.R.cost / 1e8, 1)}억원</b> <i class="${diff > 0 ? 'up' : 'down'}">${diff > 0 ? '+' : '−'}${fmtFixed(Math.abs(diff) / 1e8, 1)}</i>`}</span>` : '');
+  $('#wireInfo').innerHTML = `<span>${text}</span>` + (gap ? `<span class="wire-short">${gap}</span>` : now ? `<span class="wire-diff" title="직접 원가: 지금 견적 → 이 안을 반영한 견적">직접 원가 ${same || Math.abs(diff) < 5e5 ? `<b>${fmtFixed(now.R.cost / 1e8, 2)}억원</b>`
+    : `${fmtFixed(S.R.cost / 1e8, 2)} → <b>${fmtFixed(now.R.cost / 1e8, 2)}억원</b> <i class="${diff > 0 ? 'up' : 'down'}">${diff > 0 ? '+' : '−'}${fmtFixed(Math.abs(diff) / 1e8, 2)}</i>`}</span>` : '');
   $('#wireActs').innerHTML = (w ? '<button type="button" class="btn" data-act="wireClear">반영 해제</button>' : '') +
     `<button type="button" class="btn primary" data-act="wireApply" ${fit && !same ? '' : 'disabled'}>${same ? '견적 반영됨' : '견적에 반영'}</button>`;
   side.innerHTML = now ? wireSideHtml(x, wireBill(now)) : `<p class="wire-wait">${Wire.failed ? '배치 화면 파일을 찾지 못했습니다' : x ? '배치할 수 없는 조건' : '계산 중'}</p>`;
@@ -419,7 +424,7 @@ function wirePlansHtml(now, cost) {
   const body = Wire.plans.map(q => {
     const cur = q.id === Wire.lastId, b = cur ? now : q.export && wireFull(q.export) ? wireBill(wireTry(q.export, q.id)) : null;
     const cell = (v, dec) => `<td class="n">${b ? fmtFixed(v, dec) : q.wait ? '…' : '–'}</td>`;
-    return `<tr class="pick" data-wire-choice="${esc(q.id)}" ${cur ? 'aria-current="true"' : ''}><td>${esc(wireLabel(q.name))}</td>${cell(b && b.km, 1)}${cell(b && b.wire / 1e8, 2)}${cell(b && b.trenchKm, 1)}${cost ? cell(b && b.cost / 1e8, 1) : ''}</tr>`;
+    return `<tr class="pick" data-wire-choice="${esc(q.id)}" ${cur ? 'aria-current="true"' : ''}><td>${esc(wireLabel(q.name))}</td>${cell(b && b.km, 1)}${cell(b && b.wire / 1e8, 2)}${cell(b && b.trenchKm, 1)}${cost ? cell(b && b.cost / 1e8, 2) : ''}</tr>`;
   }).join('');
   return `<table class="wire-tbl wire-cmp"><caption>배선안 비교</caption>
     <thead><tr><th>안</th><th class="n">전선 km</th><th class="n">전선값 억</th><th class="n">트렌치 km</th>${cost ? '<th class="n">직접 원가 억</th>' : ''}</tr></thead><tbody>${body}</tbody></table>`;

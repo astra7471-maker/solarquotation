@@ -124,7 +124,7 @@ function buildXlsx() {
     // 3. 원가 내역 (내부용)
     const s3 = [['공종', '품명', '규격', '단위', '수량', '수량 산식', '원가 단가', '원가 금액', '견적 단가', '견적 금액', '공급처', '포함', '산출근거']];
     const catLabel = {}; P.cats.forEach((c, i) => { catLabel[c.id] = catCode(i) + '. ' + c.name; });
-    P.items.forEach(it => { const r = R.rows[it.id]; s3.push([catLabel[it.cat] || it.cat, it.name, it.spec, it.unit, Math.round(r.qty * 1000) / 1000, it.q == null ? it.f : '(직접입력)', r.unit, r.amt, r.qUnit, r.qAmt, it.vendor || '', it.on ? 'O' : 'X', it.basis]); });
+    P.items.forEach(it => { const r = R.rows[it.id]; s3.push([catLabel[it.cat] || it.cat, it.name, it.spec, it.unit, Math.round(r.qty * 1000) / 1000, it.q == null ? it.f : '(직접입력)', r.unit, r.amt, r.qUnit, r.qAmt, it.vendor || '', it.on ? 'O' : 'X', itemBasis(it)]); });
     const sumRow = (label, v, extra) => { const row = ['', label, '', '', '', '', '', v]; if (extra != null) row.push('', extra); s3.push(row); };
     s3.push([]); sumRow('원가 합계', R.cost);
     R.risk.forEach(x => sumRow(x.name + ' (' + x.pct + '%)', x.amt));

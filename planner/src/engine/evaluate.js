@@ -30,7 +30,7 @@ import {
   unitPrice,
 } from './cables.js';
 import { normalizeParams } from './defaults.js';
-import { withHostCosts } from './host.js';
+import { hostEcon } from './host.js';
 
 export const CATEGORY_ORDER = ['dcString', 'dcMain', 'lv', 'mv'];
 
@@ -184,8 +184,10 @@ function noMoreFailures(a, b) {
 
 function evaluateOnce(input, cache, options = {}) {
   const t0 = Date.now();
+  const p = normalizeParams(input);
+  const econ = p.econ; // 배선안에 적힌 가정: 계산에는 견적기가 준 값을 얹어 쓰고, 결과에는 이것을 돌려준다
   // 손으로 고친 연결(station.lock)은 그때의 자동 배치에 매여 있으므로 그때의 가정 그대로 자리를 잡는다
-  const p = options.mode ? normalizeParams(input) : withHostCosts(normalizeParams(input));
+  if (!options.mode) p.econ = hostEcon(p);
   const warnings = [];
   const cab = p.cables;
   const grp = cab.grouping;
@@ -1005,7 +1007,7 @@ function evaluateOnce(input, cache, options = {}) {
 
     const tableDev = o.grouping ? o.grouping.tableGroup : new Int32Array(0);
     return {
-      params: p,
+      params: { ...p, econ },
       site: {
         poly: layout.poly,
         holes: layout.holes,

@@ -290,7 +290,7 @@ async function copyBoqTable() {
     if (!cats.has(c.id)) return;
     S.P.items.filter(it => it.cat === c.id && !(hide && isZeroItem(it))).forEach(it => {
       const r = S.R.rows[it.id];
-      lines.push([catCode(i) + '. ' + c.name, it.name, it.spec, it.unit, Math.round(r.qty * 1000) / 1000, r.unit, it.on ? r.amt : 0, it.vendor || '', it.basis || ''].map(tsvCell).join('\t'));
+      lines.push([catCode(i) + '. ' + c.name, it.name, it.spec, it.unit, Math.round(r.qty * 1000) / 1000, r.unit, it.on ? r.amt : 0, it.vendor || '', itemBasis(it)].map(tsvCell).join('\t'));
     });
   });
   const ok = await copyText(lines.join('\n'));

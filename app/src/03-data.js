@@ -110,7 +110,7 @@ const CABLE_DEFAULTS = {
 function cableSpec(c) { return [c.type, c.volt, c.mat, c.size].filter(Boolean).join(' '); }
 function cableBasisText(c) {
   const b = CABLE_BASIS[c.basis] || CABLE_BASIS.total;
-  return b[1] ? b[0] + ' ' + (+c.len || 0) + 'm' : (c.wire ? '배선 계획 · ' : '') + '총 ' + (+c.len || 0) + 'm';
+  return b[1] ? b[0] + ' ' + (+c.len || 0) + 'm' : (c.wire ? '배선 계획 · ' : '') + '총 ' + (+c.len || 0).toLocaleString('ko-KR') + 'm';
 }
 /* 접속재: 수량 기준 × 개수 */
 const ACC_BASIS = {

@@ -44,7 +44,7 @@ function boqDocRows() {
     let sum = 0;
     items.forEach(it => {
       const r = R.rows[it.id], unit = split ? r.unit : r.qUnit, amt = split ? r.amt : r.qAmt; sum += amt;
-      rows.push({ type: 'item', no: ++no, name: it.name, spec: it.spec, unit: it.unit, qty: r.qty, price: unit, amt, note: it.basis + (it.unit === '평' ? ' · ' + fmt(r.qty * 3.305785) + '㎡' : '') });
+      rows.push({ type: 'item', no: ++no, name: it.name, spec: it.spec, unit: it.unit, qty: r.qty, price: unit, amt, note: itemBasis(it) + (it.unit === '평' ? ' · ' + fmt(r.qty * 3.305785) + '㎡' : '') });
     });
     rows.push({ type: 'sum', label: '소계', amt: sum });
   });

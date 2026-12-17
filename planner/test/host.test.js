@@ -104,7 +104,9 @@ test('견적기가 트렌치 · 피더 값을 주면 총비용을 견적의 직�
   assert.equal(r.cost.loss, 0);
   assert.ok(r.cost.lossNpv > 0);
   assert.ok(Math.abs(r.cost.total - (r.cost.cable + r.cost.install + r.cost.trench + r.cost.station + r.cost.feeder)) < 1);
-  assert.deepEqual([p.econ.trenchCost, p.econ.includeLoss, 'feederCost' in p.econ], [DEFAULT_PARAMS.econ.trenchCost, true, false]);
+  // 결과에 실린 조건을 새 안으로 저장해도 견적 단가가 따라 들어가지 않는다
+  assert.deepEqual(r.params.econ, normalizeParams(p).econ);
+  assert.deepEqual([p.econ.trenchCost, p.econ.includeLoss], [DEFAULT_PARAMS.econ.trenchCost, true]);
   // 주지 않거나 이상한 값이면 이 프로그램의 가정을 쓴다
   applyHostPrices(p, { ...base, trench: 'x', feeder: -1 });
   const q = evaluate(p);

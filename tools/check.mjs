@@ -76,6 +76,7 @@ const CHECKS = {
     await p.click('[data-act=wireApply]'); await t.wait(300);
     ok(/A안 반영/.test(await text('#wireInfo')) && /견적 반영됨/.test(await text('#wireActs')), '견적에 반영', await text('#wireInfo'));
     ok(await ev(() => { const off = excludedLine(S.P).join(), doc = buildDoc(), html = typeof doc === 'string' ? doc : JSON.stringify(doc); return S.P.items.some((it) => it.wireOff) && !/케이블/.test(off) && html.includes(off); }), '견적서 제외 사항에 들어 있는 전선을 적지 않음', await ev(() => excludedLine(S.P)[0]));
+    ok(await ev(() => { const row = S.P.items.find((it) => it.f === 'trenchM'), notes = boqDocRows().filter((x) => x.name === row.name || /케이블 \(|MV 케이블/.test(x.name || '')).map((x) => x.note); return itemBasis(row) === '배선 계획' && row.basis !== '배선 계획' && notes.length > 2 && notes.every((n) => n.startsWith('배선 계획')); }), '내역서의 트렌치 · 전선 산출근거가 배선 계획');
     const [side, rows] = await ev(() => [wireBill(wireTry(Wire.last, Wire.lastId)).all, S.P.items.filter((it) => it.on && ((it.cable && it.cable.wire) || (it.acc && WIRE_CLASSES.includes(it.acc.cls || 'aclv')) || (!it.cable && /\btrenchM\b/.test(it.f || '')))).reduce((a, it) => a + S.R.rows[it.id].amt, 0)]);
     ok(near(side, rows), '오른쪽 칸 합계 = 원가 내역 행의 합', (side / 1e8).toFixed(2) + '억');
     const applied = await t.won();
@@ -175,6 +176,7 @@ const CHECKS = {
       ok((await propose('wiring', [{ target: 'placement', to: 'roof' }])).status === 'blocked', '없는 선택지는 보류'); ok((await propose('wiring', [{ target: 'stations', value: 12 }], w.plans[1].planId)).basePlan === 'B안', '다른 안을 바탕으로');
       await propose('wiring', [{ target: 'lv.family', to: 'lv-cu' }]); await t.wait(200); await p.click('#pvAi'); await t.shot('ai-wiring'); await p.click('[data-ext=accept]'); await t.settle(1500);
       ok(await ev(() => S.P.wiring.state.scenarios.at(-1).params.name === 'AI안' && !S.P.design.wire) && near(await ev(() => wireBill(wireTry(Wire.last, Wire.lastId)).wire), cu.after.cableWon, 1e-4), '채택하면 새 배선안, 견적은 그대로');
+      ok(await t.map().evaluate(() => document.querySelector('#cond-diff').hidden), '채택한 안의 공통 조건이 다른 안과 같음');
       await propose('margin', [{ target: 'base', value: 7 }]); await t.wait(200); await p.click('#pvAi'); await p.click('[data-ext=accept]'); await t.wait(400); const took = await ev(() => S.P.pricing.markup); await p.click('.toast-act'); await t.wait(200);
       ok(took === 7 && await ev(() => S.P.pricing.markup) === 8, '마진율 적용 · 되돌리기');
       await p.click('#pvAi'); await p.click('[data-ext=disconnect][data-client=claude]'); await t.wait(400); ok(!readdirSync(join(profile, 'Exchange')).length && JSON.stringify(JSON.parse(readFileSync(conf, 'utf8'))) === '{"preferences":{"a":1}}', '해제하면 자료와 등록이 지워짐');

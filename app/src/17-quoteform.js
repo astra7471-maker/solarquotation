@@ -17,7 +17,7 @@ function quoteSections() {
     if (!it.on || !r || !r.qty) return;
     const g = byCat.get(it.cat); if (!g) return;
     g.items.push({ id: it.id, name: it.name, spec: it.spec || '', unit: it.unit, qty: r.qty, price: split ? r.unit : r.qUnit, amt: split ? r.amt : r.qAmt,
-      cost: r.unit, costAmt: r.amt, mk: r.mk, vendor: it.vendor || '', basis: it.basis || '', note: it.qnote || quoteAutoNote(it, r) });
+      cost: r.unit, costAmt: r.amt, mk: r.mk, vendor: it.vendor || '', basis: itemBasis(it), note: it.qnote || quoteAutoNote(it, r) });
   });
   let groups;
   if (P.quote.sectionBy === 'tab' && (P.boqTabs || []).length) {
