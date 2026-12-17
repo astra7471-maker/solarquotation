@@ -1,109 +1,109 @@
 {
  "place": {
   "5 MWp · 3.3 MVA": {
-   "roadside": 645519081,
-   "center": 663234882,
-   "auto": 633650268,
-   "station": 674388742
+   "roadside": 673184601,
+   "center": 636571425,
+   "auto": 634511244,
+   "station": 695178559
   },
   "5 MWp · 6.6 MVA": {
-   "roadside": 721117814,
-   "center": 634515472,
-   "auto": 634515472,
-   "station": 715106472
+   "roadside": 644913725,
+   "center": 563796060,
+   "auto": 563796060,
+   "station": 710865979
   },
   "10 MWp · 3.3 MVA": {
-   "roadside": 1355021457,
-   "center": 1328714706,
-   "auto": 1270718177,
-   "station": 1348717930
+   "roadside": 1304915672,
+   "center": 1194734178,
+   "auto": 1190572219,
+   "station": 1320500794
   },
   "10 MWp · 6.6 MVA": {
-   "roadside": 1205238757,
-   "center": 1206012875,
-   "auto": 1166145848,
-   "station": 1329343164
+   "roadside": 1107329417,
+   "center": 1057126810,
+   "auto": 1047878512,
+   "station": 1249115349
   },
   "20 MWp · 3.3 MVA": {
-   "roadside": 2593129894,
-   "center": 2525503925,
-   "auto": 2473270617,
-   "station": 2494778483
+   "roadside": 2412988879,
+   "center": 2231056758,
+   "auto": 2222370923,
+   "station": 2421681680
   },
   "20 MWp · 6.6 MVA": {
-   "roadside": 2293393382,
-   "center": 2278784564,
-   "auto": 2190366697,
-   "station": 2411077073
+   "roadside": 2080130718,
+   "center": 1967850962,
+   "auto": 1954995987,
+   "station": 2219279773
   },
   "40 MWp · 3.3 MVA": {
-   "roadside": 5029960265,
-   "center": 4943874015,
-   "auto": 4803848254,
-   "station": 5008935709
+   "roadside": 4630707343,
+   "center": 4373219976,
+   "auto": 4340205958,
+   "station": 4653100935
   },
   "40 MWp · 6.6 MVA": {
-   "roadside": 4622702699,
-   "center": 4581921973,
-   "auto": 4443421719,
-   "station": 4894498494
+   "roadside": 4097527454,
+   "center": 3902830690,
+   "auto": 3886867797,
+   "station": 4453739678
   },
   "60 MWp · 3.3 MVA": {
-   "roadside": 7730915347,
-   "center": 7615511222,
-   "auto": 7376055135,
-   "station": 7720091708
+   "roadside": 7085025970,
+   "center": 6706945258,
+   "auto": 6624469807,
+   "station": 7041799482
   },
   "60 MWp · 6.6 MVA": {
-   "roadside": 7169504115,
-   "center": 6999464290,
-   "auto": 6882651520,
-   "station": 7587080040
+   "roadside": 6252278668,
+   "center": 5904231633,
+   "auto": 5896550757,
+   "station": 6788826079
   },
   "100 MWp · 3.3 MVA": {
-   "roadside": 12803175493,
-   "center": 13091595737,
-   "auto": 12665829453,
-   "station": 13203262839
+   "roadside": 11630344210,
+   "center": 11358861587,
+   "auto": 11249120470,
+   "station": 12118578011
   },
   "100 MWp · 6.6 MVA": {
-   "roadside": 11751164799,
-   "center": 11990553081,
-   "auto": 11678784673,
-   "station": 12634437393
+   "roadside": 10340255414,
+   "center": 10010257403,
+   "auto": 10001528153,
+   "station": 11240819715
   },
   "1 MW × 20곳 · 110 kW": {
-   "roadside": 3631032448,
-   "center": 4079618335,
-   "auto": 3631032448,
-   "station": 3658526231
+   "roadside": 3475127323,
+   "center": 3612291596,
+   "auto": 3465503449,
+   "station": 3521307522
   },
   "1 MW × 40곳 · 300 kW": {
-   "roadside": 6968164047,
-   "center": 7444181067,
-   "auto": 6968164047,
-   "station": 7092836069
+   "roadside": 6878124986,
+   "center": 6836578751,
+   "auto": 6776956468,
+   "station": 6989114776
   },
   "2 MW × 20곳 · 300 kW": {
-   "roadside": 5265291833,
-   "center": 5620863910,
-   "auto": 5186385229,
-   "station": 5527132449
+   "roadside": 4942840221,
+   "center": 4956362633,
+   "auto": 4832396235,
+   "station": 5142381590
   }
  },
  "auto": {
   "n": 90,
   "worse": 0,
   "max": 0,
-  "sum": 431304752981,
-  "low": 431304752981
+  "sum": 395492353385,
+  "low": 395492353385
  },
  "nudge": {
   "5 MWp · 3.3 MVA": {
-   "roadside": -0.35,
+   "roadside": -1,
    "center": 0,
-   "auto": -0.37,
-   "station": -0.06
+   "auto": -0.32,
+   "station": 0
   },
   "5 MWp · 6.6 MVA": {
    "roadside": 0,
@@ -112,54 +112,54 @@
    "station": 0
   },
   "10 MWp · 3.3 MVA": {
-   "roadside": -0.05,
-   "center": -0.13,
-   "auto": -0.33,
-   "station": 0
+   "roadside": -2.65,
+   "center": -0.19,
+   "auto": -0.24,
+   "station": -2.16
   },
   "10 MWp · 6.6 MVA": {
-   "roadside": -0.25,
-   "center": -0.18,
-   "auto": -1.87,
+   "roadside": -0.06,
+   "center": -0.11,
+   "auto": -0.15,
    "station": 0
   },
   "20 MWp · 3.3 MVA": {
-   "roadside": -0.04,
-   "center": -1.98,
-   "auto": -1.85,
-   "station": 0
+   "roadside": -0.73,
+   "center": -0.7,
+   "auto": -0.7,
+   "station": -1.68
   },
   "20 MWp · 6.6 MVA": {
-   "roadside": -0.61,
-   "center": -0.13,
-   "auto": -0.45,
-   "station": -0.87
+   "roadside": -0.27,
+   "center": -0.1,
+   "auto": -0.16,
+   "station": -0.07
   },
   "40 MWp · 3.3 MVA": {
    "roadside": -0.32,
-   "center": -0.32,
-   "auto": -0.19,
-   "station": -0.05
+   "center": -0.17,
+   "auto": -0.16,
+   "station": -0.06
   },
   "40 MWp · 6.6 MVA": {
-   "roadside": -0.4,
-   "center": -0.72,
-   "auto": -0.24,
-   "station": 0
+   "roadside": -0.03,
+   "center": 0,
+   "auto": -0.13,
+   "station": -0.05
   }
  },
  "pair": {
-  "LR8-66HYD-640M + 506KTL-H3": 2301148906,
-  "LR8-66HYD-640M + 330KTL-H1": 2365543115,
-  "LR8-66HYD-640M + 110KTL-M2": 2698925184,
-  "JKM640N-78HL4-BDV + 506KTL-H3": 2223017089,
-  "JKM640N-78HL4-BDV + 330KTL-H1": 2293839746,
-  "JKM640N-78HL4-BDV + 110KTL-M2": 2629972504,
-  "JKM660N-66QL6-BDV + 506KTL-H3": 2251550688,
-  "JKM660N-66QL6-BDV + 330KTL-H1": 2313418022,
-  "JKM660N-66QL6-BDV + 110KTL-M2": 2615186272,
-  "NEG21C.20 725W + 506KTL-H3": 2322307554,
-  "NEG21C.20 725W + 330KTL-H1": 2371238317,
-  "NEG21C.20 725W + 110KTL-M2": 2625664531
+  "LR8-66HYD-640M + 506KTL-H3": 2108221334,
+  "LR8-66HYD-640M + 330KTL-H1": 2121234284,
+  "LR8-66HYD-640M + 110KTL-M2": 2292127950,
+  "JKM640N-78HL4-BDV + 506KTL-H3": 2075074595,
+  "JKM640N-78HL4-BDV + 330KTL-H1": 2087839743,
+  "JKM640N-78HL4-BDV + 110KTL-M2": 2291703534,
+  "JKM660N-66QL6-BDV + 506KTL-H3": 2072442111,
+  "JKM660N-66QL6-BDV + 330KTL-H1": 2085023760,
+  "JKM660N-66QL6-BDV + 110KTL-M2": 2239782447,
+  "NEG21C.20 725W + 506KTL-H3": 2104640893,
+  "NEG21C.20 725W + 330KTL-H1": 2129760894,
+  "NEG21C.20 725W + 110KTL-M2": 2250211940
  }
 }

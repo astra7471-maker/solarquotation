@@ -92,6 +92,27 @@ test('견적기 단가표: 그 단가로 계산하고, 금속 단가를 바꾸�
   assert.equal(q.cables.priceBook, null);
 });
 
+test('견적기가 트렌치 · 피더 값을 주면 총비용을 견적의 직접 원가처럼 세고, 배선안의 경제성 가정은 그대로 둔다', () => {
+  const base = { cu0: 18000, al0: 4000, items: { 'lv-al|240': { p: 9000, cu: 0, al: 2600 } } };
+  const p = clone(DEFAULT_PARAMS);
+  p.layout.dcMWp = 20;
+  p.station.count = 4;
+  applyHostPrices(p, { ...base, trench: 10000, feeder: 9e7 });
+  const r = evaluate(p);
+  assert.equal(r.cost.trench, r.trench.total * 10000);
+  assert.equal(r.cost.feeder, r.feeders.length * 9e7);
+  assert.equal(r.cost.loss, 0);
+  assert.ok(r.cost.lossNpv > 0);
+  assert.ok(Math.abs(r.cost.total - (r.cost.cable + r.cost.install + r.cost.trench + r.cost.station + r.cost.feeder)) < 1);
+  assert.deepEqual([p.econ.trenchCost, p.econ.includeLoss, 'feederCost' in p.econ], [DEFAULT_PARAMS.econ.trenchCost, true, false]);
+  // 주지 않거나 이상한 값이면 이 프로그램의 가정을 쓴다
+  applyHostPrices(p, { ...base, trench: 'x', feeder: -1 });
+  const q = evaluate(p);
+  assert.equal(q.cost.trench, q.trench.total * DEFAULT_PARAMS.econ.trenchCost);
+  assert.equal(q.cost.feeder, 0);
+  assert.ok(q.cost.loss > 0);
+});
+
 test('견적기 단가표: 모든 굵기에 단가를 주면 케이블비가 그 단가 × 길이와 같고, 단가 재계산과도 맞는다', () => {
   // 모든 계열·굵기에 추정식의 1.3배 단가를 준 단가표(금속분은 추정식의 금속분 그대로)
   const base = normalizeParams(DEFAULT_PARAMS);

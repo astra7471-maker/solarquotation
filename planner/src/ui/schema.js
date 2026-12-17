@@ -96,7 +96,7 @@ export const SECTIONS = [
         label: (p) => (isCentral(p) ? '접속반 위치' : '인버터 위치'),
         type: 'seg',
         options: (p) => [{ v: 'center', label: '어레이 내부' }, { v: 'roadside', label: '도로변' }, { v: 'auto', label: '비용 최적' }, ...(isCentral(p) ? [] : [{ v: 'station', label: '수배전반 옆' }])],
-        hint: '어레이 내부: 묶음 중심의 구조물. 도로변: 남북 도로 옆 행 끝. 비용 최적: 기기마다 전선·트렌치 비용의 합이 가장 작은 자리. 수배전반 옆: 변압기 옆에 모음.',
+        hint: '어레이 내부: 묶음 중심의 구조물. 도로변: 남북 도로 옆 행 끝. 비용 최적: 견적의 전선·트렌치·배전반 단가로 쳐서 직접 원가가 가장 낮은 자리. 수배전반 옆: 변압기 옆에 모음.',
       },
       {
         type: 'readout',

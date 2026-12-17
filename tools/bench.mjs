@@ -1,6 +1,6 @@
 // 재기: 고치기 전(기준값)과 지금을 같은 장면으로 비교한다.   node tools/bench.mjs [--quick] [--save]
 //   --quick  수배전반 옮겨 보기(3번 표)를 건너뛴다      --save  지금 값을 기준값(tools/bench/baseline.json)으로 적는다
-// 금액은 배선 총비용(케이블 + 포설 + 트렌치 + 기기 + 손실의 현재가치), 억원.
+// 금액은 배선 총비용(케이블 + 포설 + 트렌치 + 피더 + 수배전반), 억원. 견적이 배치 화면에 넘기는 단가로 센다.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { E, equip, nudge, params, root, run, scene } from './lib.mjs';
@@ -27,10 +27,10 @@ for (const [name, patch] of SCENES) {
 }
 console.log(pad('합', 24) + PLACES.map(([k]) => pad(f2(eok(tot[k])) + (tot0[k] && tot0[k] !== tot[k] ? ` (${sg(pct(tot[k], tot0[k]))})` : ''), 20)).join(''));
 
-console.log('\n── 2. ‘비용 최적’이 나머지 세 배치보다 비싼 경우(트렌치 단가 0.7 ~ 1.5배) ──');
+console.log('\n── 2. ‘비용 최적’이 나머지 세 배치보다 비싼 경우(트렌치 단가 0.7 ~ 4배) ──');
 {
   let n = 0, worse = 0, max = 0, sum = 0, low = 0; const at = [];
-  for (const [name, patch] of SCENES) for (const k of [0.7, 0.85, 1, 1.15, 1.3, 1.5]) {
+  for (const [name, patch] of SCENES) for (const k of [0.7, 1, 1.5, 2, 3, 4]) {
     const c = Object.fromEntries(PLACES.map(([q]) => [q, run(scene(patch), q, k).cost.total])), o = Math.min(c.roadside, c.center, c.station);
     n++; sum += c.auto; low += Math.min(c.auto, o);
     if (c.auto > o * 1.00001) { worse++; const v = pct(c.auto, o); if (v > max) max = v; at.push(`${name} ×${k} ${sg(v)}`); }

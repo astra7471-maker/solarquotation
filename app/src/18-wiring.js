@@ -125,11 +125,22 @@ function cableRunOf(p) {
   if (sel && sel[2]) { const b = p.bySeller.find(x => x.ch === sel[2][0] && x.mk === sel[2][1]); if (b) return { run: b.price, how: sel[1] }; }
   return { run: p.price, how: '예상' };
 }
+/* 배치가 정하는 물량(트렌치 m · 피더 회선)이 1 늘 때 직접 원가가 느는 값(원). 배치 화면이 자리와 회선을 견적의 단가로 고르게 한다.
+   수량을 직접 적은 행은 배치가 바뀌어도 그대로이므로 세지 않는다. step: 올림이 든 산식도 고르게 재도록 한 번에 늘려 보는 양 */
+function wireRate(keys, step) {
+  const V = S.R.V, more = Object.assign({}, V);
+  keys.forEach(k => { more[k] += step; });
+  return Math.max(0, Math.round(S.P.items.reduce((a, it) => {
+    if (!it.on || it.cable || (it.q != null && it.q !== '')) return a;
+    try { return a + (autoQty(it, more) - autoQty(it, V)) * (+it.p || 0) / step; } catch (e) { return a; }
+  }, 0)));
+}
 /* 견적기의 케이블 단가 공식으로 배치 화면의 계열·굵기별 단심 1m 단가표를 만든다.
    p 는 단가, cu·al 은 그 가운데 동·알루미늄 시세에 비례하는 부분. */
 function wirePrices() {
   const month = cableMonth(), m = cableMarketOf(month), cfg = cableCfg();
-  const key = m && Wire.catalog.length ? [month, cfg.pick, cfg.seller, m.Cu, m.Al, m.FX, Wire.catalog.length].join('|') : '';
+  const trench = wireRate(['trenchM'], 1e4), feeder = wireRate(['feeders', 'mvPanels'], 10);
+  const key = m && Wire.catalog.length ? [month, cfg.pick, cfg.seller, m.Cu, m.Al, m.FX, Wire.catalog.length, trench, feeder].join('|') : '';
   if (!key) { Wire.priceKey = ''; Wire.prices = null; return null; }
   if (key === Wire.priceKey) return Wire.prices;
   const K = CABLE_K, items = {};
@@ -149,7 +160,7 @@ function wirePrices() {
     });
   });
   Wire.priceKey = key;
-  Wire.prices = Object.keys(items).length ? { cu0: wonPerKg(m, false), al0: wonPerKg(m, true), label: month.slice(0, 7) + ' 시세 · ' + how, items } : null;
+  Wire.prices = Object.keys(items).length ? { cu0: wonPerKg(m, false), al0: wonPerKg(m, true), label: month.slice(0, 7) + ' 시세 · ' + how, trench, feeder, items } : null;
   return Wire.prices;
 }
 

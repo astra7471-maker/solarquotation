@@ -72,6 +72,7 @@ const CHECKS = {
     const t = await open(), { p, ev, settle, text } = t, start = await t.won();
     await t.go('wiring'); await settle(1500);
     ok((await ev(() => Wire.plans.length)) === 3, '안 셋을 비교');
+    const direct = await ev(() => Wire.plans.map((q) => wireTry(q.id === Wire.lastId ? Wire.last : q.export, q.id).R.cost)); ok(direct[2] <= Math.min(...direct), '비용 최적(C안)의 직접 원가가 가장 낮음', direct.map((v) => (v / 1e8).toFixed(2)).join(' · ') + '억');
     await p.click('[data-act=wireApply]'); await t.wait(300);
     ok(/A안 반영/.test(await text('#wireInfo')) && /견적 반영됨/.test(await text('#wireActs')), '견적에 반영', await text('#wireInfo'));
     ok(await ev(() => { const off = excludedLine(S.P).join(), doc = buildDoc(), html = typeof doc === 'string' ? doc : JSON.stringify(doc); return S.P.items.some((it) => it.wireOff) && !/케이블/.test(off) && html.includes(off); }), '견적서 제외 사항에 들어 있는 전선을 적지 않음', await ev(() => excludedLine(S.P)[0]));

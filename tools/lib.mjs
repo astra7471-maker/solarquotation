@@ -1,6 +1,6 @@
 // 재기(bench.mjs)와 실험에서 함께 쓰는 것: 화면 없이, 화면과 같은 조건으로 배선을 계산한다.
 //   import { A, scene, run } from './lib.mjs';
-//   const r = run(scene({ dcMWp: 40, mvaS: 6.6 }), 'station');      // r.cost.total = 총비용(원)
+//   const r = run(scene({ dcMWp: 40, mvaS: 6.6 }), 'station');      // r.cost.total = 총비용(원). 견적과 같은 단가로 센다
 // ENGINE 환경 변수로 다른 엔진 사본(index.js 경로)을 줄 수 있다.
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -19,7 +19,7 @@ export const E = await import(pathToFileURL(enginePath).href);
 
 const bench = JSON.parse(readFileSync(join(root, 'tools', 'bench', 'input.json'), 'utf8'));
 export const DESIGN0 = bench.design; // 새 프로젝트의 설계 조건
-export const PRICES = bench.prices; // 프로그램의 공식이 만든 케이블 단가표(2026-12 시세)
+export const PRICES = bench.prices; // 프로그램이 배치 화면에 넘기는 단가: 케이블 단가표(2026-12 시세) · 트렌치 1 m · 피더 한 회선
 
 /** 설계 조건 → 배선 엔진에 넘기는 값. app/src/18-wiring.js 의 wireDesign() 과 같다 */
 export function hostDesign(d, V = A.derive(d)) {
@@ -51,8 +51,7 @@ export function params(d, placement = 'roadside', trench = 1) {
   const p = E.clone(E.DEFAULT_PARAMS);
   p.inverter.placement = placement;
   E.applyHostDesign(p, hostDesign(d), { seedStations: true });
-  E.applyHostPrices(p, PRICES);
-  p.econ.trenchCost *= trench;
+  E.applyHostPrices(p, { ...PRICES, trench: PRICES.trench * trench });
   return p;
 }
 export const run = (d, placement, trench) => E.evaluate(params(d, placement, trench), {});

@@ -290,10 +290,28 @@ export function applyHostPrices(p, book) {
   }
   const cu0 = Math.round(Number(book.cu0) || 0);
   const al0 = Math.round(Number(book.al0) || 0);
+  const won = (v, top) => (v == null || !(Number(v) >= 0) ? undefined : Math.min(top, Math.round(Number(v))));
   p.cables.priceBook = { cu0, al0, label: String(book.label || '').slice(0, 80), items: clone(book.items) };
+  for (const [key, top] of [['trench', 1e7], ['feeder', 1e10]]) {
+    const v = won(book[key], top);
+    if (v !== undefined) p.cables.priceBook[key] = v;
+  }
   if (cu0 > 0) p.econ.cuPrice = cu0;
   if (al0 > 0) p.econ.alPrice = al0;
   return before !== snap();
+}
+
+/**
+ * 견적기가 트렌치 단가(원/m)와 피더 한 회선의 값(원 · 배전반과 접속재)까지 주면 배치를 고르는 총비용을 견적의 직접 원가에 맞춘다:
+ * 트렌치와 피더는 그 단가로 세고, 견적에 없는 손실의 현재가치는 넣지 않는다. 배선안에 적힌 경제성 가정(econ)은 고치지 않으므로
+ * 그 배선안을 다른 프로그램에서 열면 그 프로그램의 가정을 따른다.
+ * @param p 정리한 변수(normalizeParams 의 결과). 그 자리에서 고쳐 돌려준다
+ */
+export function withHostCosts(p) {
+  const { trench, feeder } = p.cables.priceBook || {};
+  if (trench !== undefined) Object.assign(p.econ, { trenchCost: trench, includeTrench: true, includeLoss: false });
+  if (feeder !== undefined) p.econ.feederCost = feeder;
+  return p;
 }
 
 /** 견적기가 단가를 매겨 줄 수 있도록 알려 주는 케이블 계열·굵기 목록 */

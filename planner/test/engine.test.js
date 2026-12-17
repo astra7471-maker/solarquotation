@@ -6,7 +6,7 @@ import { RoadNet } from '../src/engine/network.js';
 import { buildLayout, tableDims } from '../src/engine/layout.js';
 import { buildGroups } from '../src/engine/grouping.js';
 import { buildAnchors, placeStations, sizeLimits } from '../src/engine/stations.js';
-import { designFeeders, routeCost, totalCost } from '../src/engine/mv.js';
+import { designFeeders, refineFeeders, routeCost, totalCost } from '../src/engine/mv.js';
 import {
   CABLE_FAMILIES,
   MV_KV,
@@ -358,6 +358,54 @@ test('피더: 무작위 배치에서 분할이 유효하고 방사형보다 짧�
       }
     }
   }
+});
+
+test('피더: 회선 하나의 값이 늘어나는 케이블값보다 크면 하나로 합친다', () => {
+  // 변전소 양쪽에 하나씩: 거리로는 합치면 100 m 길어지므로 따로 둔다
+  const { d0, d } = mvCase([[-100, 0], [100, 0]], [0, 0]);
+  const o = { d0, d, load: [5, 5], cap: 15, closed: false, taper: true, perM: (mva) => 10 * mva };
+  const apart = designFeeders({ ...o, topology: 'chain' });
+  assert.equal(apart.length, 2);
+  // 따로: 2 × 100 m × 50 = 10,000 · 하나로: 100 m × 100 + 200 m × 50 = 20,000
+  assert.equal(refineFeeders(apart, { ...o, fixed: 9000 }).length, 2);
+  assert.equal(refineFeeders(apart, { ...o, fixed: 11000 }).length, 1);
+  assert.equal(refineFeeders(apart, { ...o, cap: 9, fixed: 1e9 }).length, 2); // 용량 한도가 먼저다
+  assert.deepEqual(apart, [[0], [1]]);
+});
+
+test('피더: 금액으로 다듬어도 배정이 온전하고 용량을 지키며, 금액이 늘지 않는다', () => {
+  let seed = 5;
+  const rnd = () => {
+    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+    return seed / 0x7fffffff;
+  };
+  let saved = 0;
+  for (let trial = 0; trial < 40; trial++) {
+    const n = 2 + Math.floor(rnd() * 28);
+    const { d0, d } = mvCase(Array.from({ length: n }, () => [rnd() * 1500, rnd() * 900]), [750, 0]);
+    const load = d0.map(() => 2 + rnd() * 4);
+    const cap = 15;
+    for (const closed of [false, true]) {
+      const perM = (mva) => 20000 + 1000 * mva * mva;
+      const cost = (routes) => routes.reduce((sum, r) => {
+        const all = r.reduce((s, i) => s + load[i], 0);
+        let left = all;
+        let c = 9e7 + d0[r[0]] * perM(all) + (closed ? d0[r[r.length - 1]] * perM(all) : 0);
+        for (let i = 1; i < r.length; i++) {
+          left -= load[r[i - 1]];
+          c += d[r[i - 1]][r[i]] * perM(closed ? all : left);
+        }
+        return sum + c;
+      }, 0);
+      const first = designFeeders({ d0, d, load, cap, topology: closed ? 'loop' : 'chain' });
+      const next = refineFeeders(first, { d0, d, load, cap, closed, taper: true, perM, fixed: 9e7 });
+      assert.deepEqual(next.flat().sort((a, b) => a - b), d0.map((_, i) => i));
+      for (const r of next) assert.ok(r.reduce((s, i) => s + load[i], 0) <= cap + 1e-9);
+      assert.ok(cost(next) <= cost(first) + 1);
+      saved += cost(first) - cost(next);
+    }
+  }
+  assert.ok(saved > 0);
 });
 
 // ── 케이블 ────────────────────────────────────────────────────────

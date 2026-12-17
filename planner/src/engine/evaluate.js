@@ -10,7 +10,7 @@ import { buildGroups } from './grouping.js';
 import { buildAnchors, placeStations } from './stations.js';
 import { ROAD_KINDS, rowAccess, snapToRoad, substationTarget } from './devices.js';
 import { pinLocations } from './features.js';
-import { designFeeders } from './mv.js';
+import { designFeeders, refineFeeders } from './mv.js';
 import {
   CABLE_CATEGORIES,
   ampacityOf,
@@ -30,6 +30,7 @@ import {
   unitPrice,
 } from './cables.js';
 import { normalizeParams } from './defaults.js';
+import { withHostCosts } from './host.js';
 
 export const CATEGORY_ORDER = ['dcString', 'dcMain', 'lv', 'mv'];
 
@@ -149,12 +150,9 @@ export function evaluate(input, cache = null) {
   for (const placement of central || pinned ? ['roadside', 'center'] : ['roadside', 'center', 'station']) {
     consider(evaluatePlacement({ ...input, inverter: { ...input.inverter, placement } }, cache));
   }
-  // 공동 통로를 두 회로가 나누거나 기존 트렌치를 쓴다고 본 자리도 비교한다.
+  // 집전 회로의 m당 값을 낮춰 본 자리도 비교한다(트렌치를 다른 회로와 나누거나 굵기가 덜 드는 만큼).
   // 이 비율은 기기 자리를 고를 때만 쓰고, 평가는 매번 실제 경로·점유·단가로 한다.
-  if (start.params.econ.includeTrench && start.params.econ.trenchCost) {
-    consider(evaluateOnce(input, cache, { share: 0.5 }));
-    consider(evaluateOnce(input, cache, { share: 0 }));
-  }
+  for (const weight of [0.75, 0.5]) consider(evaluateOnce(input, cache, { weight }));
   if (!start.site.drawing && !start.site.parcels) {
     // 양쪽 길로 나가기 쉽도록 도로 사이를 두 띠로 나눠서도 묶는다.
     consider(evaluateOnce(input, cache, { width: Math.ceil(start.params.layout.tablesPerBand / 2) }));
@@ -186,7 +184,8 @@ function noMoreFailures(a, b) {
 
 function evaluateOnce(input, cache, options = {}) {
   const t0 = Date.now();
-  const p = normalizeParams(input);
+  // 손으로 고친 연결(station.lock)은 그때의 자동 배치에 매여 있으므로 그때의 가정 그대로 자리를 잡는다
+  const p = options.mode ? normalizeParams(input) : withHostCosts(normalizeParams(input));
   const warnings = [];
   const cab = p.cables;
   const grp = cab.grouping;
@@ -297,7 +296,7 @@ function evaluateOnce(input, cache, options = {}) {
   }
 
   const roadAnchor = atStation && (options.roadAnchor || layout.parcels);
-  const trial = options.share != null && p.econ.includeTrench ? { ...unit, colPerM: unit.colPerM - (1 - options.share) * p.econ.trenchCost } : unit;
+  const trial = { ...unit, colPerM: unit.colPerM * (options.weight || 1) - (options.share != null && p.econ.includeTrench ? (1 - options.share) * p.econ.trenchCost : 0) };
   const placeKey =
     atStation && !roadAnchor ? 's' : p.inverter.placement === 'center' ? 'c' : p.inverter.placement === 'auto' ? `a${trial.dcPerM}_${trial.colPerM}${trial.key ? `_${trial.key}` : ''}` : 'r';
   const ignorePins = roadAnchor && layout.selected?.some(f => f.kind === 'inv');
@@ -418,8 +417,9 @@ function evaluateOnce(input, cache, options = {}) {
 
   // 도로망 간선별 포설 회선 수 (저감계수, 트렌치 물량, 배선도 굵기 표시에 쓴다)
   const use = new Map();
+  const edgeKey = (a, b) => (a < b ? a * nNodes + b : b * nNodes + a);
   const edge = (a, b) => {
-    const key = a < b ? a * nNodes + b : b * nNodes + a;
+    const key = edgeKey(a, b);
     let e = use.get(key);
     if (!e) {
       e = { a, b, len: Math.hypot(net.nx[a] - net.nx[b], net.ny[a] - net.ny[b]), dc: 0, lv: 0, mv: 0, pa: 0, pb: 0 };
@@ -465,7 +465,7 @@ function evaluateOnce(input, cache, options = {}) {
   };
 
   // 회로를 먼저 모아 두었다가, 굵기 종류 수 제한을 적용한 뒤 한꺼번에 집계한다.
-  const pending = { dcString: [], col: [], mv: [] };
+  const pending = { dcString: [], col: [] };
 
   // ── DC 스트링 케이블 ─────────────────────────────────────────────
   const ret = !layout.linked && DC.spec.returnRun ? dims.stringSpan : 0;
@@ -614,7 +614,8 @@ function evaluateOnce(input, cache, options = {}) {
   const kvaToA = (kva) => (kva * 1000) / (Math.sqrt(3) * Vmv);
   const d0 = stations.map((S) => subD.dist[S.node]);
   const dss = stations.map((_, i) => stations.map((T2) => sd[i].dist[T2.node]));
-  const routes = designFeeders({ sections:p.station.sections, d0, d: dss, load: stations.map((S) => S.kva / 1000), cap: p.mv.feederMaxMva, topology: p.mv.topology });
+  const load = stations.map((S) => S.kva / 1000);
+  const cap = p.mv.feederMaxMva;
 
   // 단락 전류를 견디는 최소 굵기
   const scMin = shortCircuitMinSize(MV.fam.material, p.mv.faultKa, p.mv.faultSec);
@@ -623,160 +624,213 @@ function evaluateOnce(input, cache, options = {}) {
     warnings.push({ level: 'error', text: `단락 전류 ${p.mv.faultKa} kA·${p.mv.faultSec} s 를 견디려면 ${Math.ceil(scMin)}㎟ 이상이 필요한데, 고른 ${mvText} 케이블 계열에 그런 굵기가 없습니다.` });
   }
 
-  // 1) 피더별 구간과 경로를 정하고 간선별 내부망 회선 수를 센다.
-  const plan = routes.map((r, fi) => {
-    const total = r.reduce((sum, i) => sum + stations[i].kva, 0);
-    const nSeg = closed ? r.length + 1 : r.length;
-    // 루프는 평상시 부하가 양쪽으로 반씩 나뉘는 지점에서 열어 둔다.
-    let openAt = -1;
-    if (closed) {
-      let acc = 0;
-      let best = Infinity;
-      for (let m = 0; m <= r.length; m++) {
-        const diff = Math.abs(2 * acc - total);
-        if (diff < best) {
-          best = diff;
-          openAt = m;
-        }
-        if (m < r.length) acc += stations[r[m]].kva;
-      }
-    }
-    const sumKva = (a, b) => {
-      let v = 0;
-      for (let j = a; j < b; j++) v += stations[r[j]].kva;
-      return v;
-    };
-    const segs = [];
-    for (let k = 0; k < nSeg; k++) {
-      const from = k === 0 ? -1 : r[k - 1];
-      const to = k < r.length ? r[k] : -1;
-      let kvaDesign;
-      let kvaOp;
-      if (!closed) {
-        kvaDesign = sumKva(k, r.length);
-        kvaOp = kvaDesign;
-      } else {
-        kvaDesign = total;
-        kvaOp = k < openAt ? sumKva(k, openAt) : k === openAt ? 0 : sumKva(openAt, k);
-      }
-      let route;
-      let pathNodes;
-      if (from < 0) {
-        route = subD.dist[stations[to].node];
-        pathNodes = net.pathTo(subD.prev, stations[to].node);
-      } else if (to < 0) {
-        route = subD.dist[stations[from].node];
-        pathNodes = net.pathTo(subD.prev, stations[from].node);
-      } else {
-        route = sd[from].dist[stations[to].node];
-        pathNodes = net.pathTo(sd[from].prev, stations[to].node);
-      }
-      if(to>=0 && rules?.via.has('mv'+to)){
-        const alt=rules.mv(from,to);
-        pathNodes=alt.nodes;route=alt.length;
-      }
-      for (let q = 1; q < pathNodes.length; q++) edge(pathNodes[q - 1], pathNodes[q]).mv += 1;
-      segs.push({ feeder: fi, k, from, to, kvaDesign, kvaOp, route, oneWay: route * cab.slack + MV.spec.endAllow, pathNodes });
-    }
-    return { r, fi, total, nSeg, openAt, segs };
-  });
+  const taper = MV.spec.taper && MV.spec.mode !== 'fixed'; // 구간마다 굵기를 달리하는지
+  const instMv = inst.include ? inst.mvPerM : 0;
+  const termMv = inst.include ? inst.mvTerm : 0;
+  const digCost = p.econ.includeTrench ? p.econ.trenchCost : 0;
+  const feederCost = p.econ.feederCost || 0;
+  const banksOf = (n, per) => (n > 0 ? (grp.auto ? trenchBanks(n, per).banks : 1) : 0);
 
-  // 2) 구간별 굵기. 한 줄로 이어진 피더는 끝까지의 전압강하 합으로 한도를 지킨다.
-  //    루프(어느 쪽이 끊겨도 버텨야 한다)와 한 굵기로 통일하는 피더는 허용 전압강하를 (전류 × 길이) 비율로 구간에 나눠 준다.
+  // 피더 묶음 하나를 놓아 본다: 구간마다의 경로·굵기와 비용. 고른 묶음만 나중에 통로에 적는다.
+  const layFeeders = (routes) => {
+    const runs = new Map(); // 간선마다 지나는 회선 수
+    const picked = [];
+    let cost = routes.length * feederCost;
+    let failAmp = 0;
+    let failVd = 0;
+
+    // 1) 피더별 구간과 경로를 정하고 간선별 내부망 회선 수를 센다.
+    const plan = routes.map((r, fi) => {
+      const total = r.reduce((sum, i) => sum + stations[i].kva, 0);
+      const nSeg = closed ? r.length + 1 : r.length;
+      // 루프는 평상시 부하가 양쪽으로 반씩 나뉘는 지점에서 열어 둔다.
+      let openAt = -1;
+      if (closed) {
+        let acc = 0;
+        let best = Infinity;
+        for (let m = 0; m <= r.length; m++) {
+          const diff = Math.abs(2 * acc - total);
+          if (diff < best) {
+            best = diff;
+            openAt = m;
+          }
+          if (m < r.length) acc += stations[r[m]].kva;
+        }
+      }
+      const sumKva = (a, b) => {
+        let v = 0;
+        for (let j = a; j < b; j++) v += stations[r[j]].kva;
+        return v;
+      };
+      const segs = [];
+      for (let k = 0; k < nSeg; k++) {
+        const from = k === 0 ? -1 : r[k - 1];
+        const to = k < r.length ? r[k] : -1;
+        let kvaDesign;
+        let kvaOp;
+        if (!closed) {
+          kvaDesign = sumKva(k, r.length);
+          kvaOp = kvaDesign;
+        } else {
+          kvaDesign = total;
+          kvaOp = k < openAt ? sumKva(k, openAt) : k === openAt ? 0 : sumKva(openAt, k);
+        }
+        let route;
+        let pathNodes;
+        if (from < 0) {
+          route = subD.dist[stations[to].node];
+          pathNodes = net.pathTo(subD.prev, stations[to].node);
+        } else if (to < 0) {
+          route = subD.dist[stations[from].node];
+          pathNodes = net.pathTo(subD.prev, stations[from].node);
+        } else {
+          route = sd[from].dist[stations[to].node];
+          pathNodes = net.pathTo(sd[from].prev, stations[to].node);
+        }
+        if(to>=0 && rules?.via.has('mv'+to)){
+          const alt=rules.mv(from,to);
+          pathNodes=alt.nodes;route=alt.length;
+        }
+        for (let q = 1; q < pathNodes.length; q++) {
+          const at = edgeKey(pathNodes[q - 1], pathNodes[q]);
+          runs.set(at, (runs.get(at) || 0) + 1);
+        }
+        segs.push({ feeder: fi, k, from, to, kvaDesign, kvaOp, route, oneWay: route * cab.slack + MV.spec.endAllow, pathNodes });
+      }
+      return { r, fi, total, nSeg, openAt, segs };
+    });
+
+    // 2) 구간별 굵기. 한 줄로 이어진 피더는 끝까지의 전압강하 합으로 한도를 지킨다.
+    //    루프(어느 쪽이 끊겨도 버텨야 한다)와 한 굵기로 통일하는 피더는 허용 전압강하를 (전류 × 길이) 비율로 구간에 나눠 준다.
+    for (const F of plan) {
+      const { segs } = F;
+      const basisA = (g) => kvaToA(closed ? g.kvaDesign : g.kvaOp);
+      const moment = segs.reduce((sum, g) => sum + basisA(g) * g.oneWay, 0) || 1;
+      const chain = F.chain = !closed && taper && segs.length > 1;
+      let picks = segs.map((g) => {
+        let crowd = 1;
+        for (let q = 1; q < g.pathNodes.length; q++) {
+          const c = runs.get(edgeKey(g.pathNodes[q - 1], g.pathNodes[q]));
+          if (c > crowd) crowd = c;
+        }
+        g.inBank = grp.auto ? trenchBanks(crowd, grp.mvPerTrench).perBank : 1;
+        g.gf = grp.auto ? groupFactor('mv', g.inBank, grp.spacing, MV.spec.install) : 1;
+        const share = (basisA(g) * g.oneWay) / moment;
+        g.spec = { ...MV.spec, minSize: mvMinSize, derate: MV.spec.derate * g.gf, vdLimit: Math.max(1e-9, MV.spec.vdLimit * share) };
+        g.c = { I: basisA(g), Idesign: kvaToA(g.kvaDesign) * (MV.spec.margin || 1), L: g.oneWay, V: Vmv, kind: 'ac3', pf: p.mv.pf };
+        return chain ? null : sizeCircuit(g.c, MV.fam, g.spec, MV.ctx);
+      });
+      if (chain) {
+        picks = sizeChain(segs, MV.fam, MV.ctx, MV.spec.vdLimit);
+        segs.forEach((g, k) => (g.spec.vdLimit = picks[k].vdPct)); // 뒤에서 굵기 종류를 줄일 때도 이 구간의 전압강하가 지금보다 커지지 않게 한다
+      } else if (!MV.spec.taper && picks.length) {
+        const top = picks.reduce((a, b) => (b.s * b.n > a.s * a.n ? b : a));
+        picks = picks.map(() => top);
+      }
+      segs.forEach((g, k) => picked.push({ c: g.c, spec: g.spec, e: picks[k], oneWay: g.oneWay, extra: 0, count: 1, gf: g.gf, inBank: g.inBank, seg: g }));
+    }
+    standardize(picked, MV, cab.tempC);
+    for (const q of picked) q.seg.pick = q.e;
+
+    // 3) 고른 굵기로 구간마다의 전류·전압강하·손실과, 수배전반마다 변전소부터의 전압강하(F.vd)를 낸다.
+    for (const F of plan) {
+      const { r, nSeg, openAt, segs } = F;
+      for (const g of segs) {
+        const e = g.pick;
+        const sz = MV.fam.sizes.find((z) => z.s === e.s);
+        const perf = circuitPerformance({ I: kvaToA(g.kvaOp), L: g.oneWay, V: Vmv, kind: 'ac3', pf: p.mv.pf }, MV.fam, sz, e.n, cab.tempC);
+        const Idesign = kvaToA(g.kvaDesign) * (MV.spec.margin || 1);
+        // 굵기를 통일했을 수 있으므로 이 구간의 저감계수로 허용전류를 다시 본다.
+        const amp = ampacityOf(sz, MV.spec.install) * MV.spec.derate * g.gf * e.n * parallelFactor(e.n);
+        g.size = e.s;
+        g.parallel = e.n;
+        g.I = kvaToA(g.kvaOp);
+        g.Idesign = Idesign;
+        g.vdPct = perf.vdPct;
+        g.lossW = perf.lossW;
+        g.okAmp = amp >= Idesign - 1e-9;
+        g.okSc = !(scMin > 0) || e.s >= scMin - 1e-9;
+        if (!g.okAmp || !g.okSc) failAmp++;
+        cost += 3 * e.n * (g.oneWay * (e.unitPrice + instMv) + 2 * termMv) + g.lossW * lossInc;
+      }
+      F.vd = new Array(r.length).fill(0);
+      let acc = 0;
+      for (let k = 0; k < (closed ? openAt : nSeg); k++) F.vd[k] = acc += segs[k].vdPct;
+      acc = 0;
+      for (let k = nSeg - 1; closed && k > openAt; k--) F.vd[k - 1] = acc += segs[k].vdPct;
+      F.far = Math.max(...F.vd);
+      if (F.far > MV.spec.vdLimit + 1e-9) failVd++;
+    }
+
+    // 4) 이 묶음 때문에 더 파는 트렌치(저압·직류가 이미 지나는 통로는 늘어나는 열만)
+    if (digCost) {
+      for (const [at, n] of runs) {
+        const a = Math.floor(at / nNodes);
+        const b = at - a * nNodes;
+        const e = use.get(at);
+        const len = Math.hypot(net.nx[a] - net.nx[b], net.ny[a] - net.ny[b]);
+        const own = rules?.isDuct(a, b) ? 1 : 0;
+        const was = e ? Math.max(banksOf(e.lv, grp.lvPerTrench), banksOf(e.dc, grp.dcPerTrench)) : 0;
+        const now = Math.max(was, banksOf(n, grp.mvPerTrench));
+        cost += digCost * (len * (now - own) - (was > 0 ? len * (was - own) : e ? Math.min(len, e.pa + e.pb) : 0));
+      }
+    }
+    return { plan, runs, cost, failAmp, failVd };
+  };
+
+  // 거리로 묶은 피더에서 시작해, 구간이 나르는 용량의 m당 값으로 다듬은 묶음이 실제로 더 싸면 그것을 쓴다.
+  // 다듬을 때는 다른 회선과 한 트렌치를 쓰는 정도(저감계수)를 아직 모르므로, 모든 구간이 붐비는 경우와 변전소 앞만 붐비는 경우를 둘 다 본다.
+  let mvBest = layFeeders(designFeeders({ sections: p.station.sections, d0, d: dss, load, cap, topology: p.mv.topology }));
+  if (p.mv.topology !== 'radial') {
+    const routes = mvBest.plan.map((F) => F.r);
+    const block = []; // 개별 분할: 피더는 발전소를 넘지 않는다
+    (p.station.sections || [{ stations: stations.length }]).forEach((b, k) => { for (let i = 0; i < b.stations; i++) block.push(k); });
+    const groups = Array.from(new Set(block), (k) => routes.filter((r) => block[r[0]] === k)).filter((g) => g.length);
+    for (const far of [grp.mvPerTrench, 1]) {
+      const known = new Map();
+      const perM = (mva, trunk) => {
+        const n = trunk ? grp.mvPerTrench : far;
+        const key = Math.round(mva * 100) * 100 + n;
+        let v = known.get(key);
+        if (v === undefined) {
+          const I = kvaToA(mva * 1000);
+          const gf = grp.auto ? groupFactor('mv', n, grp.spacing, MV.spec.install) : 1;
+          const e = sizeCircuit({ I, Idesign: I * (MV.spec.margin || 1), L: 1, V: Vmv, kind: 'ac3', pf: p.mv.pf }, MV.fam, { ...MV.spec, minSize: mvMinSize, derate: MV.spec.derate * gf }, MV.ctx);
+          v = (3 * e.n * (e.unitPrice + instMv) + e.lossW * lossInc) * cab.slack * (e.okAmp ? 1 : 10); // 전류를 못 견디는 묶음은 피한다
+          known.set(key, v);
+        }
+        return v;
+      };
+      const next = layFeeders(groups.flatMap((g) => refineFeeders(g, { d0, d: dss, load, cap, closed, taper, perM, fixed: feederCost })));
+      const fewer = mvBest.failAmp + mvBest.failVd - next.failAmp - next.failVd;
+      if (next.failAmp <= mvBest.failAmp && next.failVd <= mvBest.failVd && (fewer > 0 || next.cost < mvBest.cost - 1)) mvBest = next;
+    }
+  }
+  const { plan } = mvBest;
+  for (const [at, n] of mvBest.runs) {
+    const a = Math.floor(at / nNodes);
+    edge(a, at - a * nNodes).mv += n;
+  }
+
   const feeders = [];
   const mvSegs = [];
-  let mvVdMax = 0;
-  let mvVdFail = 0;
   for (const F of plan) {
-    const { segs } = F;
-    const basisA = (g) => kvaToA(closed ? g.kvaDesign : g.kvaOp);
-    const moment = segs.reduce((sum, g) => sum + basisA(g) * g.oneWay, 0) || 1;
-    const chain = F.chain = !closed && MV.spec.taper && MV.spec.mode !== 'fixed' && segs.length > 1;
-    let picks = segs.map((g) => {
-      let crowd = 1;
-      for (let q = 1; q < g.pathNodes.length; q++) {
-        const c = edge(g.pathNodes[q - 1], g.pathNodes[q]).mv;
-        if (c > crowd) crowd = c;
-      }
-      g.inBank = grp.auto ? trenchBanks(crowd, grp.mvPerTrench).perBank : 1;
-      g.gf = grp.auto ? groupFactor('mv', g.inBank, grp.spacing, MV.spec.install) : 1;
-      const share = (basisA(g) * g.oneWay) / moment;
-      g.spec = { ...MV.spec, minSize: mvMinSize, derate: MV.spec.derate * g.gf, vdLimit: Math.max(1e-9, MV.spec.vdLimit * share) };
-      g.c = { I: basisA(g), Idesign: kvaToA(g.kvaDesign) * (MV.spec.margin || 1), L: g.oneWay, V: Vmv, kind: 'ac3', pf: p.mv.pf };
-      return chain ? null : sizeCircuit(g.c, MV.fam, g.spec, MV.ctx);
-    });
-    if (chain) {
-      picks = sizeChain(segs, MV.fam, MV.ctx, MV.spec.vdLimit);
-      segs.forEach((g, k) => (g.spec.vdLimit = picks[k].vdPct)); // 뒤에서 굵기 종류를 줄일 때도 이 구간의 전압강하가 지금보다 커지지 않게 한다
-    } else if (!MV.spec.taper && picks.length) {
-      const top = picks.reduce((a, b) => (b.s * b.n > a.s * a.n ? b : a));
-      picks = picks.map(() => top);
-    }
-    segs.forEach((g, k) => pending.mv.push({ c: g.c, spec: g.spec, e: picks[k], oneWay: g.oneWay, extra: 0, count: 1, gf: g.gf, inBank: g.inBank, seg: g }));
-  }
-  standardize(pending.mv, MV, cab.tempC);
-  for (const q of pending.mv) q.seg.pick = q.e;
-
-  for (const F of plan) {
-    const { r, fi, total, nSeg, openAt, segs } = F;
-    segs.forEach((g) => {
-      const e = g.pick;
-      const sz = MV.fam.sizes.find((z) => z.s === e.s);
-      const perf = circuitPerformance({ I: kvaToA(g.kvaOp), L: g.oneWay, V: Vmv, kind: 'ac3', pf: p.mv.pf }, MV.fam, sz, e.n, cab.tempC);
-      const Idesign = kvaToA(g.kvaDesign) * (MV.spec.margin || 1);
-      // 굵기를 통일했을 수 있으므로 이 구간의 저감계수로 허용전류를 다시 본다.
-      const amp = ampacityOf(sz, MV.spec.install) * MV.spec.derate * g.gf * e.n * parallelFactor(e.n);
-      g.size = e.s;
-      g.parallel = e.n;
-      g.I = kvaToA(g.kvaOp);
-      g.Idesign = Idesign;
-      g.vdPct = perf.vdPct;
-      g.lossW = perf.lossW;
-      g.okAmp = amp >= Idesign - 1e-9;
-      g.okSc = !(scMin > 0) || e.s >= scMin - 1e-9;
-      book('mv', MV.fam, { ...e, vdPct: perf.vdPct, lossW: perf.lossW, okAmp: g.okAmp && g.okSc, okVd: true }, g.oneWay, 0, 1, g.gf, g.inBank);
+    const { r, fi, total, openAt, segs, far } = F;
+    for (const g of segs) {
+      book('mv', MV.fam, { ...g.pick, vdPct: g.vdPct, lossW: g.lossW, okAmp: g.okAmp && g.okSc, okVd: true }, g.oneWay, 0, 1, g.gf, g.inBank);
       const pts = [];
       for (const nd of g.pathNodes) pts.push(net.nx[nd], net.ny[nd]);
       g.pts = pts;
-      delete g.pathNodes;
-      delete g.pick;
-      delete g.spec;
-      delete g.c;
+      // 구간마다 보여 줄 한도: 피더 한도를 지금 전압강하의 비율로 나눈다. 구간 한도의 합이 피더 한도이고, 한도 대비 비율은 피더 끝의 비율과 같다
+      if (F.chain && far > 0) g.limitPct = (g.vdPct * MV.spec.vdLimit) / far;
+      for (const k of ['pathNodes', 'pick', 'spec', 'c']) delete g[k];
       mvSegs.push(g);
-    });
-    // 수배전반별 누적 전압강하
-    if (!closed) {
-      let acc = 0;
-      for (const g of segs) {
-        acc += g.vdPct;
-        stations[g.to].vdMv = acc;
-      }
-    } else {
-      let acc = 0;
-      for (let k = 0; k < openAt; k++) {
-        acc += segs[k].vdPct;
-        stations[r[k]].vdMv = acc;
-      }
-      acc = 0;
-      for (let k = nSeg - 1; k > openAt; k--) {
-        acc += segs[k].vdPct;
-        stations[r[k - 1]].vdMv = acc;
-      }
     }
-    let far = 0;
-    r.forEach((si, order) => {
-      stations[si].feeder = fi;
-      stations[si].order = order;
-      if (stations[si].vdMv > far) far = stations[si].vdMv;
-    });
-    if (far > mvVdMax) mvVdMax = far;
-    if (far > MV.spec.vdLimit + 1e-9) mvVdFail++;
-    // 구간마다 보여 줄 한도: 피더 한도를 지금 전압강하의 비율로 나눈다. 구간 한도의 합이 피더 한도이고, 한도 대비 비율은 피더 끝의 비율과 같다
-    if (F.chain && far > 0) for (const g of segs) g.limitPct = (g.vdPct * MV.spec.vdLimit) / far;
+    r.forEach((si, order) => Object.assign(stations[si], { feeder: fi, order, vdMv: F.vd[order] }));
     feeders.push({ id: fi, stations: r.slice(), kva: total, len: segs.reduce((sum, g) => sum + g.route, 0), vdPct: far, openAt });
   }
-  stat.mv.vdMax = mvVdMax;
-  stat.mv.failVd = mvVdFail;
+  stat.mv.vdMax = plan.reduce((m, F) => Math.max(m, F.far), 0);
+  stat.mv.failVd = mvBest.failVd;
 
   standardize(pending.col, COL, cab.tempC);
   for (const q of pending.col) {
@@ -791,9 +845,9 @@ function evaluateOnce(input, cache, options = {}) {
   const trench = emptyTrench();
   const edges = [];
   for (const e of use.values()) {
-    const lvB = e.lv > 0 ? (grp.auto ? trenchBanks(e.lv, grp.lvPerTrench).banks : 1) : 0;
-    const mvB = e.mv > 0 ? (grp.auto ? trenchBanks(e.mv, grp.mvPerTrench).banks : 1) : 0;
-    const dcB = e.dc > 0 ? (grp.auto ? trenchBanks(e.dc, grp.dcPerTrench).banks : 1) : 0;
+    const lvB = banksOf(e.lv, grp.lvPerTrench);
+    const mvB = banksOf(e.mv, grp.mvPerTrench);
+    const dcB = banksOf(e.dc, grp.dcPerTrench);
     const partial = Math.min(e.len, e.pa + e.pb);
     const lines = Math.max(lvB, mvB, dcB);
     const existing=rules?.isDuct(e.a,e.b) && lines>0;
@@ -938,6 +992,7 @@ function evaluateOnce(input, cache, options = {}) {
       install: ins.include ? installAll : 0,
       trench: p.econ.includeTrench ? trenchAll : 0,
       station: p.econ.includeStation ? stationAll : 0,
+      feeder: o.feeders.length * (p.econ.feederCost || 0), // 회선마다 드는 값(바깥 프로그램이 줄 때만)
       loss: p.econ.includeLoss ? lossNpv : 0,
       // 포함 여부와 상관없이 계산해 둔 값(참고 표시용)
       lossNpv,
@@ -945,7 +1000,7 @@ function evaluateOnce(input, cache, options = {}) {
       stationAll,
       installAll,
     };
-    cost.capex = cost.cable + cost.install + cost.trench + cost.station;
+    cost.capex = cost.cable + cost.install + cost.trench + cost.station + cost.feeder;
     cost.total = cost.capex + cost.loss;
 
     const tableDev = o.grouping ? o.grouping.tableGroup : new Int32Array(0);
