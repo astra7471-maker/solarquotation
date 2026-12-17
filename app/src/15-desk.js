@@ -27,9 +27,11 @@ async function metalsFetch(btn, manual) {
   if (S.tab === 'elec') renderPanel();
 }
 
+$('#pvUpdate').onclick = () => { if (DESK && DESK.update) openUpdateDialog(null); else toast(`PV 원가견적기 ${PV_RELEASE}`); };
 /* 업데이트 */
 function showUpdateBanner(info) {
   if (!info || !info.available) return;
+  const btn = $('#pvUpdate'); btn.classList.add('hasRelease'); btn.title = '새 버전 ' + info.latest;
   let b = $('#updBanner');
   if (!b) { b = document.createElement('div'); b.id = 'updBanner'; b.className = 'upd-banner'; b.setAttribute('role', 'status'); $('.topbar').appendChild(b); }
   b.innerHTML = `<span>새 버전 <b>${esc(info.latest)}</b>이 있습니다 (현재 ${esc(info.current)})</span>
@@ -119,6 +121,7 @@ function deskInit() {
       if (pct) pct.textContent = p.size ? fmt(v, 0) + '% · ' + fmt(p.got / 1048576, 1) + ' / ' + fmt(p.size / 1048576, 1) + 'MB' : fmt(p.got / 1048576, 1) + 'MB';
     });
   }
+  pvExchange?.boot();
   metalsInit();
   if (DESK.betel) betelLoad().then(() => {
     if (Betel.data) { if (S.tab === 'boq' || S.tab === 'lib' || S.tab === 'elec') renderPanel(); else paint(); }

@@ -1,0 +1,56 @@
+// 시험에서 견줄 값만 한 줄로 뽑는다
+export function summarize(r) {
+  const km = (m) => m / 1000;
+  const s = r.stat;
+  const col = s[r.collector] || s.lv;
+  return {
+    name: r.params.name,
+    mvKv: r.params.mv.voltageKv,
+    dcMWp: r.totals.dcKwp / 1000,
+    acMW: r.totals.acKw / 1000,
+    nDevices: r.totals.nDevices,
+    nStations: r.totals.nStations,
+    stationMva: r.totals.stationKva / 1000,
+    stationMvaMax: r.totals.stationKvaMax / 1000,
+    nFeeders: r.totals.nFeeders,
+    onRoadDevices: r.totals.onRoadDevices,
+    kmDcString: km(s.dcString.cableLen),
+    kmDcMain: km(s.dcMain.cableLen),
+    kmLv: km(s.lv.cableLen),
+    kmMv: km(s.mv.cableLen),
+    kmCollector: km(s.lv.cableLen + s.dcMain.cableLen),
+    kmTotal: km(r.totals.cableLen),
+    kmCircuitLv: km(s.lv.circuitLen + s.dcMain.circuitLen),
+    kmCircuitMv: km(s.mv.circuitLen),
+    cuTon: r.totals.cuKg / 1000,
+    alTon: r.totals.alKg / 1000,
+    kmTrench: km(r.trench.total),
+    kmTrenchRoute: km(r.trench.route),
+    kmTrenchLv: km(r.trench.lv),
+    kmTrenchMv: km(r.trench.mv),
+    trenchLines: r.trench.maxLines,
+    groupFactor: col.gfMin,
+    costDcString: s.dcString.cost,
+    costDcMain: s.dcMain.cost,
+    costLv: s.lv.cost,
+    costMv: s.mv.cost,
+    costCollector: s.lv.cost + s.dcMain.cost,
+    costCable: r.cost.cable,
+    costInstall: r.cost.install,
+    costTrench: r.cost.trench,
+    costStation: r.cost.station,
+    costLoss: r.cost.lossNpv, // 손실 현재가치(총비용 포함 여부와 무관)
+    costLossInc: r.cost.loss, // 총비용에 들어간 손실분
+    costCapex: r.cost.capex,
+    costTotal: r.cost.total,
+    lossKw: r.totals.lossW / 1000,
+    lossPct: r.totals.lossPct,
+    lossMWhYr: r.totals.lossMWhYr,
+    vdDc: s.dcString.vdMax,
+    vdCollector: Math.max(s.lv.vdMax, s.dcMain.vdMax),
+    vdMv: s.mv.vdMax,
+    vdWorst: r.totals.vdWorst,
+    warnings: r.warnings.length,
+    errors: r.warnings.filter((w) => w.level === 'error').length,
+  };
+}

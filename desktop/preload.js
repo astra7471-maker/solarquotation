@@ -1,10 +1,11 @@
 'use strict';
-/* 화면(웹 코드)에 노출하는 기능: 파일 저장 창, PDF·인쇄, 내 PC 저장소, srv4(SSH) 베텔게우스·업데이트, 금속 시세 */
+/* 화면(웹 코드)에 노출하는 기능: 파일 저장 창, PDF·인쇄, 내 PC 저장소, srv4(SSH) 베텔게우스·업데이트, 금속 시세, AI 연결 */
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('desktop', {
   saveFile: (filename, data) => ipcRenderer.invoke('save-file', filename, data),
   printPdf: (html, filename) => ipcRenderer.invoke('pdf', html, filename),
+  savePdf: (html, filename) => ipcRenderer.invoke('pdf', html, filename),
   print: html => ipcRenderer.invoke('print', html),
   openDataFolder: () => ipcRenderer.invoke('open-data-folder'),
   copyText: text => ipcRenderer.invoke('clipboard:write', text),
@@ -37,5 +38,7 @@ contextBridge.exposeInMainWorld('desktop', {
     onAvailable: fn => ipcRenderer.on('update:available', (e, info) => fn(info)),
     onProgress: fn => ipcRenderer.on('update:progress', (e, p) => fn(p)),
   },
+  exchange: (action, key, payload) => ipcRenderer.invoke('exchange', action, key, payload),
+  onDesignRequest: fn => ipcRenderer.on('exchange:open', () => fn()),
   onMenu: fn => ipcRenderer.on('menu', (e, what) => fn(what)),
 });

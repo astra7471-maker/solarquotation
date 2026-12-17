@@ -3,6 +3,7 @@ const { app, BrowserWindow, ipcMain, dialog, shell, Menu, clipboard, net } = req
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
+const os = require('os');
 const { spawn } = require('child_process');
 
 /* PVQ_TEST_DIR 가 있으면 창을 띄우지 않고 자체 점검 후 종료합니다 */
@@ -278,6 +279,33 @@ ipcMain.handle('update:install', async () => {
   return { ok: true, installing: true };
 });
 
+/* ───────── AI 연결: 이 PC의 Claude · ChatGPT(Codex)가 로컬 도구로 지금 견적을 조회한다 ─────────
+   켠 동안에만 교환 폴더(사용자 자료 폴더의 Exchange)에 자료를 두고, 창을 닫으면 지운다 */
+const MCP_SCRIPT = path.join(app.isPackaged ? process.resourcesPath : __dirname, 'pv-mcp.cjs');
+let link = null;
+function aiLink() {
+  if (link) return link;
+  const profile = app.getPath('userData');
+  const connect = require('./connect.cjs')({
+    exe: process.execPath, script: MCP_SCRIPT, dir: path.join(profile, 'Exchange'),
+    appData: TEST_DIR ? path.join(TEST_DIR, 'AppData') : app.getPath('appData'),
+    home: TEST_DIR ? path.join(TEST_DIR, 'home') : os.homedir(),
+    codexHome: TEST_DIR ? '' : process.env.CODEX_HOME || '',
+  });
+  link = require('./exchange.cjs')({
+    profile, script: MCP_SCRIPT, exe: process.execPath, shell, connect,
+    requestOpen: () => { if (win && !win.isDestroyed()) win.webContents.send('exchange:open'); },
+    // AI 와 대화하는 동안 견적 창은 가려져 있다. 그동안에도 바로 답하도록 화면 쉬기를 끈다
+    onLive: on => { if (win && !win.isDestroyed()) win.webContents.setBackgroundThrottling(!on && !TEST_DIR); },
+  });
+  return link;
+}
+function aiClose() { try { if (link) link.close(); } catch (e) { console.warn('교환 파일 정리 실패', e.code || e.message); } }
+ipcMain.handle('exchange', (e, action, key, payload) => {
+  if (!win || win.isDestroyed() || e.sender !== win.webContents || e.senderFrame !== win.webContents.mainFrame) throw new Error('견적 창에서만 쓸 수 있습니다');
+  return aiLink().invoke(action, key, payload);
+});
+
 /* ───────── 메뉴 ───────── */
 const sendMenu = what => { if (win && !win.isDestroyed()) win.webContents.send('menu', what); };
 function buildMenu() {
@@ -315,13 +343,15 @@ function createWindow() {
   const icon = path.join(__dirname, 'build', 'icon.ico');
   win = new BrowserWindow({
     width: 1440, height: 920, minWidth: 1024, minHeight: 640, show: false,
-    title: 'PV 원가견적기', backgroundColor: '#f1f3f6', autoHideMenuBar: true,
+    title: 'PV 원가견적기', backgroundColor: '#e9edf1', autoHideMenuBar: true,
     icon: fs.existsSync(icon) ? icon : undefined,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false, backgroundThrottling: !TEST_DIR },
   });
   win.on('page-title-updated', e => e.preventDefault());
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//i.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('file://')) e.preventDefault(); });
+  win.webContents.on('render-process-gone', aiClose);
+  win.webContents.on('did-start-loading', () => { if (win && !win.isDestroyed() && win.webContents.isLoadingMainFrame()) aiClose(); });
   if (!TEST_DIR) win.once('ready-to-show', () => { win.maximize(); win.show(); });
   win.loadFile(path.join(__dirname, 'app', 'index.html'));
   if (TEST_DIR) win.webContents.once('did-finish-load', selfTest);
@@ -358,5 +388,6 @@ else {
     Menu.setApplicationMenu(buildMenu());
     createWindow();
   });
+  app.on('will-quit', aiClose);
   app.on('window-all-closed', () => app.quit());
 }

@@ -29,7 +29,7 @@ const EQUIP_USED = '<span class="chip auto">이 견적에 사용 중</span>';
    고치거나 지운 것은 다음에 켜도 그대로다. 모델을 더할 때는 새 key 로 한 덩어리를 더한다.
      모듈   rows [출력 Wp, Vmp, Imp, Voc, Isc] · al/be/ga 는 Isc/Voc/Pmax 온도계수(%/℃)
      인버터 rows [이름, 정격 kW, 최대 kVA, 교류 V] · vmin/vmax 는 동작 전압 범위, vdc 최대 입력 전압, eff 최대 효율(%), par MPPT 하나의 입력 수
-   Voc·온도계수·시스템 전압·퓨즈와 인버터의 직류 쪽 값은 전기계산서가 있는 프로그램(PV 배선 계획)만 쓴다. */
+   Voc·β 와 인버터 최대 입력 전압은 스트링 장수를 확인할 때만 쓴다. 나머지 온도계수·퓨즈·효율은 쓰지 않는다. */
 const EQUIP_SEED = [
   { key: 'lr8-66hyd', kind: 'mod', ser: 'LONGi LR8-66HYD-635~670M', name: w => `LONGi LR8-66HYD-${w}M`, spec: { l: 2.382, wd: 1.134, vsys: 1500, fuse: 35, al: 0.05, be: -0.2, ga: -0.26 }, rows: [
     [635, 40.68, 15.61, 49.42, 16.3], [640, 40.78, 15.69, 49.52, 16.38], [645, 40.88, 15.78, 49.62, 16.46], [650, 40.98, 15.86, 49.72, 16.54],
@@ -115,8 +115,7 @@ function equipCurrent(kind) {
   return hits.find(x => x.name === nm) || hits[0] || null;
 }
 /* 항목의 값을 설계 조건에 넣는다(센트럴 인버터는 최대 출력·교류 전압을 쓰지 않으므로 건드리지 않는다) */
-function equipApply(kind, x) {
-  const d = S.P.design;
+function equipApply(kind, x, d = S.P.design) {
   if (kind === 'mod') Object.assign(d, { modName: x.name, modW: x.w, modL: x.l, modWd: x.wd, modVmp: x.vmp, modImp: x.imp, modIsc: x.isc });
   else if (x.type === 'central') Object.assign(d, { invName: x.name, inv: 'central', invKWc: x.kw });
   else Object.assign(d, { invName: x.name, inv: 'string', invKWs: x.kw, invKva: x.kva, invVac: x.vac });
@@ -143,11 +142,11 @@ function equipFreeName(kind, base) {
 function equipSpec(kind, x) {
   if (kind === 'mod') {
     const e = [['vmp', 'Vmp', 'V'], ['imp', 'Imp', 'A'], ['isc', 'Isc', 'A']].filter(c => x[c[0]] > 0).map(c => c[1] + ' ' + fmt(x[c[0]], 2) + ' ' + c[2]);
-    return fmt(x.w, 1) + ' Wp · ' + fmt(x.l, 3) + ' × ' + fmt(x.wd, 3) + ' m · ' + (e.length ? e.join(' · ') : '전기 사양은 적지 않음(배선 계획이 출력에 비례해 어림)');
+    return fmt(x.w, 1) + ' Wp · ' + fmt(x.l, 3) + ' × ' + fmt(x.wd, 3) + ' m · ' + (e.length ? e.join(' · ') : '전기 사양 어림');
   }
   if (x.type === 'central') return '센트럴 ' + fmt(x.kw, 1) + ' kW';
   const e = [x.kva > 0 ? '최대 ' + fmt(x.kva, 1) + ' kVA' : '', x.vac > 0 ? '교류 ' + fmt(x.vac, 1) + ' V' : ''].filter(Boolean);
-  return '스트링 ' + fmt(x.kw, 1) + ' kW · ' + (e.length ? e.join(' · ') : '최대 출력·교류 전압은 적지 않음(배선 계획의 값을 씀)');
+  return '스트링 ' + fmt(x.kw, 1) + ' kW · ' + (e.length ? e.join(' · ') : '최대 출력·교류 전압 어림');
 }
 /* 잘못 적었을 법한 값: 배선 계획의 케이블 굵기를 좌우하므로 알려 준다 */
 function equipIssues(kind, x) {
@@ -220,10 +219,10 @@ function equipField(kind) {
   const bins = kin.length ? `<select class="sel bin" id="equip-${kind}-w" data-equip="${kind}" aria-label="${K.label} 출력">${kin.map(x => opt(x.id, fmt(x.w, 1) + ' Wp', x.id === cur.id, 1)).join('')}</select>` : '';
   let hint;
   if (cur) hint = esc(equipSpec(kind, cur));
-  else if (!list.length) hint = `자주 쓰는 ${K.label}의 사양을 목록에 적어 두면 다음부터 여기서 고릅니다. ‘목록에 추가’를 누르면 지금 값이 목록에 들어갑니다.`;
+  else if (!list.length) hint = '';
   else {
     const nm = equipName(d[K.nameKey]), was = list.find(x => x.name && x.name === nm);
-    hint = was ? `‘${esc(was.name)}’에서 값을 고친 상태입니다. 목록에서 다시 고르면 목록의 값으로 돌아갑니다.` : '목록에 없는 값을 직접 넣은 상태입니다.';
+    hint = was ? `${esc(was.name)} · 수정됨` : '';
   }
   return `<div class="field equip-field" data-kind="${kind}"><label for="equip-${kind}">${K.label} 고르기</label>
         <div class="equip-pick"><select class="sel" id="equip-${kind}" data-equip="${kind}">${opts}</select>${bins}${cur ? '' : `<button type="button" class="btn sm" data-act="equipKeep" data-kind="${kind}">목록에 추가</button>`}<button type="button" class="btn sm" data-act="equipEdit" data-kind="${kind}">목록 편집</button></div>
@@ -314,7 +313,7 @@ function openEquipDialog(kind, focusId) {
     ? '출력·길이·폭은 꼭 적습니다(길이·폭을 mm 로 적으면 m 로 바꿉니다). Vmp·Imp·Isc 는 배선 계획의 스트링 케이블 굵기·전압강하 계산에 쓰이며, Vmp 와 Imp 는 하나만 적으면 나머지를 출력에서 정하고, 모두 비워 두면 배선 계획이 어림합니다.'
     : '정격 출력은 꼭 적습니다. 스트링 인버터의 최대 출력(kVA)과 교류 전압은 배선 계획의 저압 케이블 전류 계산에 쓰이며, 비워 두면 배선 계획의 값을 씁니다. 센트럴 인버터는 정격 출력만 씁니다.';
   openDialog(`<h3>${K.label} 목록</h3>
-    <p class="equip-help">${help} 목록은 이 PC 에 저장되고, 고른 값은 견적에 복사됩니다(목록을 고쳐도 다른 견적은 그대로). 엑셀에서 표와 같은 열 순서로 여러 줄을 복사해 붙여 넣을 수 있습니다.</p>
+    <small title="${esc(help)}">열 순서대로 붙여넣기 · 단위 ⓘ</small>
     ${list.length ? `<div class="tbl-wrap"><table class="t equip" data-kind="${kind}"><thead><tr>${head}</tr></thead><tbody>${equipRows(kind, cur)}</tbody></table></div>` : `<div class="equip-empty">아직 적어 둔 ${K.label}이 없습니다. 아래 단추로 추가하세요.</div>`}
     <div class="equip-warn" id="equipWarn">${equipWarnHtml(kind)}</div>
     <div class="actions"><button type="button" class="btn" data-e="keep">＋ 지금 설계 값으로 추가</button><button type="button" class="btn" data-e="add">＋ 빈 줄 추가</button><span style="flex:1"></span><button type="button" class="btn primary" data-e="close">완료</button></div>`, dlg => {

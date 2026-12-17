@@ -1,14 +1,14 @@
 {
   "name": "pv-estimator",
   "productName": "PV 원가견적기",
-  "version": "1.9.8",
+  "version": "2.0.0",
   "description": "유틸리티급 태양광(30-300MW) 원가·견적 프로그램",
   "main": "main.js",
   "author": "PV 원가견적기",
   "license": "UNLICENSED",
   "private": true,
   "scripts": {
-    "build:app": "node tools/build-app.js",
+    "build:app": "node ../tools/build.mjs",
     "icon": "node tools/make-icon.js",
     "start": "npm run build:app && electron .",
     "dist": "npm run build:app && electron-builder --win nsis --x64",
@@ -34,6 +34,9 @@
     "files": [
       "main.js",
       "preload.js",
+      "exchange.cjs",
+      "connect.cjs",
+      "vendor/**/*",
       "app/**/*"
     ],
     "asar": true,
@@ -57,6 +60,12 @@
       "language": "1042",
       "artifactName": "PV-Estimator-Setup-${version}.${ext}",
       "deleteAppDataOnUninstall": false
-    }
+    },
+    "extraResources": [
+      {
+        "from": "pv-mcp.cjs",
+        "to": "pv-mcp.cjs"
+      }
+    ]
   }
 }

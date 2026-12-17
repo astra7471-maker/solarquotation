@@ -10,7 +10,7 @@ function templateFromProject(P) {
     pricing: Object.assign({}, P.pricing, { discount: 0 }), quote: QUOTE_KEYS.reduce((o, k) => { o[k] = P.quote[k]; return o; }, {}),
   });
 }
-const KEEP_DESIGN = ['dcMWp', 'gridKV', 'lineKm', 'lineType', 'months', 'plantBy', 'unitMW', 'invPer', 'invAll'];
+const KEEP_DESIGN = ['dcMWp', 'gridKV', 'lineKm', 'lineType', 'months', 'plantBy', 'plantSizes', 'unitMW', 'invPer', 'invAll'];
 function applyTemplate(P, T) {
   const keep = {}; KEEP_DESIGN.forEach(k => { keep[k] = P.design[k]; });
   if (T.cats && T.cats.length) P.cats = clone(T.cats);
@@ -36,45 +36,49 @@ function baseDiff(it) {
 }
 function priceText(p) { return fmtUnitPrice(+p || 0) + '원'; }
 
-/* 상세 설계변수의 도움말과, 계산해서 보여 주는 값의 설명 */
-const ADV_HINTS = {
+/* 이름에 마우스를 올리면 보이는 설명 */
+const ADV_TIPS = {
   tilt: '정남향 고정식 기준',
-  gcr: '모듈 면적 ÷ 어레이가 차지하는 땅 (도로·이격은 빼고)',
+  gcr: '모듈 면적 ÷ 어레이가 차지하는 땅 (도로 · 이격 제외)',
   lat: '서울 37.6 · 대전 36.4 · 광주 35.2 · 부산 35.2 · 제주 33.5',
-  shadeHr: '<span data-out="k:shadeNote"></span>',
-  areaExtra: '어레이 밖의 땅(도로·이격·변전소·침사지 등) ÷ 어레이가 차지하는 땅<span data-out="k:areaNote"></span>',
-  roadPerMW: '<span data-out="k:roadNote"></span>', drainPerMW: '<span data-out="k:drainNote"></span>', fenceFactor: '<span data-out="k:fenceNote"></span>',
-  modVmp: '0 이면 출력 ÷ Imp · 둘 다 0 이면 어림',
-  modImp: '0 이면 출력 ÷ Vmp · 둘 다 0 이면 어림',
-  modIsc: '0 이면 Imp 에 비례해 어림<span data-out="k:modElecNote"></span>',
-  invKva: '배선 계획의 저압 케이블 전류에 씀 · 0 이면 배선 계획의 값(기본: 정격 × 1.1)',
-  invVac: '0 이면 배선 계획의 값(기본 800 V)<span data-out="k:invElecNote"></span>',
+  areaExtra: '어레이 밖의 땅(도로 · 이격 · 변전소 · 침사지) ÷ 어레이가 차지하는 땅',
+  roadPerMW: '배선안을 반영하면 배치의 도로 길이로 예측한 값 사용 · 이 값은 배수로 비율에만 사용',
+  drainPerMW: '배선안을 반영하면 내부도로 길이 × 배수로 ÷ 내부도로',
+  fenceFactor: '부지 둘레 ÷ 같은 면적 정사각형의 둘레 · 배선안을 반영하면 배치의 둘레 사용',
+  modVmp: '0 = 출력 ÷ Imp · 둘 다 0 이면 어림',
+  modImp: '0 = 출력 ÷ Vmp · 둘 다 0 이면 어림',
+  modIsc: '0 = Imp 에 비례해 어림',
+  invKva: '저압 케이블 전류에 사용 · 0 = 정격 × 1.1',
+  invVac: '0 = 800 V',
 };
+/* 칸 아래에 보이는 계산값 */
+const ADV_NOTES = { shadeHr: 'shadeNote', areaExtra: 'areaNote', roadPerMW: 'roadNote', drainPerMW: 'drainNote', fenceFactor: 'fenceNote', modIsc: 'modElecNote', invVac: 'invElecNote' };
+const advNote = k => ADV_NOTES[k] ? `<span data-out="k:${ADV_NOTES[k]}"></span>` : '';
+/* 설계 용량: 인버터 정격 합계는 출력 제한을 적용한 연계 용량과 다르다 */
+function plantCapacity(V) {
+  const ac = V.inverters * V.invKW;
+  return `<dl class="capacity" aria-label="설계 용량">
+    <div><dt>설계 DC</dt><dd>${fmt(V.dcMWp, 5)} MWp</dd></div>
+    <div title="인버터 정격 합계"><dt>인버터 AC</dt><dd>${fmt(ac / 1000, 3)} MW <small>${fmt(V.inverters)}대</small></dd></div>
+    <div><dt>DC / AC</dt><dd>${ac > 0 ? fmtFixed(V.dcKW / ac, 3) : '–'}</dd></div>
+  </dl>`;
+}
 /* 단위 발전소로 나눈 단지: 발전소 하나가 어떻게 잡혔는지 */
 function plantNote(V) {
   if (!V.plants) return '';
-  const head = `${fmt(V.plants)}개 × ${fmt(V.unitKW, 0)} kW · 발전소마다 스트링 ${fmt(V.strPerPlant)}개`;
-  if (V.invOver) return head + ` · 인버터 한 대(${fmt(V.invKW)} kW)가 발전소 하나보다 큽니다. 전기 설계에서 인버터 용량을 줄이세요.`;
-  return head + ` · 인버터 ${fmt(V.invPerPlant)}대(${fmt(V.invPerPlant * V.invKW)} kW${V.invSet ? ', 직접 정함' : ''}) · 수배전반 1식(${fmtFixed(V.stationMVA, 1)} MVA)`;
+  const head = `${fmt(V.plants)}개 × ${fmt(V.unitKW, 0)} kW · 스트링 ${fmt(V.strPerPlant)}`;
+  if (V.invOver) return head + ` · 인버터 ${fmt(V.invKW)} kW > 발전소 ${fmt(V.unitKW, 0)} kW`;
+  return head + ` · 인버터 ${fmt(V.invPerPlant)}대 ${fmt(V.invPerPlant * V.invKW)} kW${V.invSet ? ' (직접)' : ''} · 수배전반 ${fmtFixed(V.stationMVA, 1)} MVA`;
 }
 /* 인버터 대수: 자동인지 직접 정했는지 */
 function invNote(V) {
   const per = V.plants ? '발전소마다 ' : '';
-  if (!V.invSet) return `0 이면 자동: ${per}${fmt(V.invAuto)}대 (모듈 용량을 넘지 않는 최대). 무효전력 여유로 더 넣으려면 대수를 적으세요.`;
-  const each = V.plants ? V.invPerPlant : V.inverters;
-  return `직접 정한 값입니다 (자동이면 ${per}${fmt(V.invAuto)}대). 인버터 ${fmt(each * V.invKW)} kW 가운데 유효전력은 모듈 용량까지 냅니다. 0 을 넣으면 자동으로 돌아갑니다.`;
+  return V.invSet ? '직접 입력 · 자동 '+per+fmt(V.invAuto)+'대' : '';
 }
-/* 배선 계획을 반영한 동안 토목 물량이 어디서 나오는지 */
+/* 배선안을 반영한 동안의 토목 물량(배치로 예측한 값) */
 function civilNote(V, kind) {
   if (!V.civilPlan) return '';
-  if (V.parcelPlan) {
-    if (kind === 'road') return `배선 계획 반영 중(필지 배치): 내부도로 ${fmtFixed(V.roadM / 1000, 2)} km 는 발전소가 놓인 필지에 맞닿은 농로 길이로 예측한 값입니다(기존 농로를 공사·관리용으로 보강한다고 봄). 이 입력은 쓰이지 않습니다.`;
-    if (kind === 'drain') return `배선 계획 반영 중(필지 배치): 배수로 ${fmtFixed(V.drainM / 1000, 2)} km 는 발전소가 놓인 필지에 맞닿은 배수로 길이로 예측한 값입니다. 이 입력은 쓰이지 않습니다.`;
-    return `배선 계획 반영 중(필지 배치): 울타리 ${fmtFixed(V.fenceM / 1000, 2)} km 는 둑으로만 나뉜 이웃 필지를 한 묶음으로 두르고, 농로·배수로로 갈린 묶음마다 따로 두른 길이입니다(형상계수는 쓰이지 않음)`;
-  }
-  if (kind === 'road') return `배선 계획 반영 중: 내부도로 ${fmtFixed(V.roadM / 1000, 2)} km (남북·동서 ${fmtFixed(V.roadGridM / 1000, 2)} + 외곽 ${fmtFixed(V.perimPlan / 1000, 2)}) 는 그 배치의 도로 길이로 예측한 값입니다. 이 입력은 배수로 비율을 정하는 데만 쓰입니다.`;
-  if (kind === 'drain') return `배선 계획 반영 중: 배수로 ${fmtFixed(V.drainM / 1000, 2)} km = 내부도로 × (배수로 ÷ 내부도로 m/MW)`;
-  return `배선 계획 반영 중: 울타리 ${fmtFixed(V.fenceM / 1000, 2)} km 는 그 부지의 둘레로 예측한 값입니다(형상계수는 쓰이지 않음)`;
+  return `배선안 ${fmtFixed((kind === 'road' ? V.roadM : kind === 'drain' ? V.drainM : V.fenceM) / 1000, 2)} km${V.parcelPlan ? ' · 필지 배치' : ''}`;
 }
 /* 나눈 단지에 필요한 항목(발전소마다 1식 드는 수배전반)이 원가 내역에 없으면 넣는다 */
 function ensurePlantItems(P) {
@@ -94,24 +98,73 @@ function shadeSpan(hr) {
   const hm = h => { const m = Math.round(h * 60); return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
   return hr > 0 ? hm(12 - hr / 2) + '~' + hm(12 + hr / 2) : '12:00';
 }
-function shadeNote(d) { const t = tiltSpec(d); return t.hr > 0 ? `정오 앞뒤 ${fmt(t.hr / 2, 2)}시간 (${shadeSpan(t.hr)}, 태양시)` : '정오에만 그림자가 닿지 않으면 되는 간격'; }
+function shadeNote(d) { const t = tiltSpec(d); return t.hr > 0 ? `정오 앞뒤 ${fmt(t.hr / 2, 2)}시간 (${shadeSpan(t.hr)}, 태양시)` : '정오 기준'; }
 function gcrNote(d, V) {
   const t = tiltSpec(d), s = sunAtSolstice(t.lat, t.hr / 2);
-  if (!(s.alt > 0.5)) return '그 시각에는 해가 거의 떠 있지 않아 그림자 없는 간격을 잡을 수 없습니다. 시간을 줄이세요.';
+  if (!(s.alt > 0.5)) return '태양 고도 부족 · 시간 축소 필요';
   const slant = 2 * pos(d.modL, 2.382) + 0.02;
   return `동지 ${shadeSpan(t.hr).split('~')[0]} 태양 고도 ${fmt(s.alt, 1)}° 기준 · 행 간격 ${fmt(slant / V.gcr, 2)} m (2단 세로배열)`;
 }
 function areaNote(V) {
-  return V.areaPlan > V.areaCalc * 1.0005 ? ` · 지금은 배선 계획의 부지 ${fmtFixed(V.areaPlan / 1e4, 1)} ha 를 부지면적으로 씁니다(이 비율로 잡은 ${fmtFixed(V.areaCalc / 1e4, 1)} ha 는 배선 계획의 도로·이격을 담지 못함)` : '';
+  return V.areaPlan > V.areaCalc * 1.0005 ? `배선안 부지 ${fmtFixed(V.areaPlan / 1e4, 1)} ha 적용 (비율 계산 ${fmtFixed(V.areaCalc / 1e4, 1)} ha)` : '';
 }
 // 상세 설계변수를 펼쳐 둔 상태는 화면을 다시 그려도 유지한다
 document.addEventListener('toggle', e => { if (e.target && e.target.id === 'advDesign') S.advOpen = e.target.open; }, true);
 
 /* ───────────── ① 설계 조건 ───────────── */
+// 발전소마다 용량이 다른 단지: 창에서 다 적은 뒤 한 번에 적용한다(적는 중간값으로 배선안을 다시 계산하지 않게)
+function blockEditor(){
+  const P=S.P,d=P.design;
+  openDialog(`<h3>발전소별 용량　<small>목표 ${fmt(d.dcMWp,5)} MWp</small></h3>
+    <textarea class="inp" id="plantSizes" rows="2" spellcheck="false" aria-label="발전소별 목표 DC 용량 MWp" placeholder="10 + 20 + 30 + 40　(MWp)" title="숫자 사이에 공백, 쉼표, + 또는 줄바꿈 · Excel 한 열 붙여넣기">${esc((Array.isArray(d.plantSizes)?d.plantSizes:[]).join(' + '))}</textarea>
+    <div id="blockList"></div><div class="actions"><button type="button" class="btn" id="blockCancel">취소</button>
+    <button type="button" class="btn primary" id="blockUse">적용</button></div>`,dlg=>{
+    dlg.classList.add('blockDlg');
+    const entry=$('#plantSizes',dlg),out=$('#blockList',dlg),use=$('#blockUse',dlg);
+    let next;
+    const preview=()=>{
+      next=null;use.disabled=true;use.textContent='적용';
+      const s=entry.value.trim().replace(/(?:MWp?|메가)(?=\s|[+，,;]|$)/gi,'').trim();
+      const raw=s.replace(/\s*[,，;+]\s*/g,' ').split(/\s+/);
+      const sizes=raw.map(Number);
+      const total=+sizes.reduce((a,b)=>a+b,0).toFixed(6);
+      if(!s){out.textContent='';return;}
+      if(raw.some(v=>! /^(?:\d+(?:\.\d{1,6})?|\.\d{1,6})$/.test(v))||/[,，;+]\s*[,，;+]/.test(s)||sizes.some(v=>!(v>0))){
+        out.textContent='각 발전소의 양수 용량을 입력하세요.';return;
+      }
+      if(total<.5||total>500){out.textContent='합계 0.5~500 MWp';return;}
+      const data={...d,plantBy:'custom',plantSizes:sizes,dcMWp:total};
+      const parts=plantBlocks(data),problem=blockIssue(data,parts);
+      if(problem){out.textContent=problem;return;}
+      const v=derive(data),wp=pos(d.modW,640)*Math.round(pos(d.modPerStr,26));
+      out.innerHTML=`<table class="plantTable"><thead><tr><th>발전소</th><th>목표 MWp</th><th>설계 MWp</th><th>스트링</th><th>인버터</th><th>수배전반</th></tr></thead>
+      <tbody>${parts.map((b,i)=>`<tr><td>${String(i + 1).padStart(2, '0')}</td><td>${fmt(b.mw,6)}</td><td>${fmt(b.strings*wp/1e6,6)}</td><td>${fmt(b.strings)}</td><td>${fmt(b.inv)}</td><td>${fmt(b.stations)}</td></tr>`).join('')}</tbody>
+      <tfoot><tr><th>합계</th><th>${fmt(total,6)}</th><th>${fmt(v.dcMWp,6)}</th><th>${fmt(v.strings)}</th><th>${v.inverters}</th><th>${v.stations}</th></tr></tfoot></table>
+      ${v.invOver?'<p class="warn">인버터 정격이 설계 DC보다 큰 발전소 있음</p>':''}`;
+      if(Math.abs(total-d.dcMWp)>1e-7)use.textContent=`목표 ${fmt(total,6)} MWp로 변경·적용`;
+      next={plantBy:'custom',plantSizes:sizes,dcMWp:total};use.disabled=false;
+    };
+    $('#blockCancel',dlg).onclick=closeDialog;
+    entry.oninput=preview;
+    entry.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();use.click();}};
+    use.onclick=()=>{
+      if(!next||S.P!==P)return;
+      Object.assign(d,next);ensurePlantItems(P);closeDialog();recompute();touch();render();
+    };
+    preview();entry.select();
+  });
+}
+function plantSummary(d){
+  const blocks=plantBlocks(d),problem=blockIssue(d,blocks);
+  const text=problem||d.plantSizes.join(' + ')+' MWp';
+  return `<button type="button" class="btn blockSummary" data-blocks title="${esc(text)}">${esc(text)}　편집</button>`;
+}
+document.addEventListener('click',e=>{if(e.target.closest('[data-blocks]'))blockEditor();});
+
 function renderDesign() {
   const d = S.P.design, isHV = d.gridKV !== '22.9';
   const QT = [
-    d.plantBy === 'unit' ? ['단위 발전소', 'v:plants', '개'] : null,
+    ['unit','custom'].includes(d.plantBy) ? ['발전소', 'v:plants', '개'] : null,
     ['모듈', 'v:modules', '장'], ['스트링', 'v:strings', '개'], ['인버터', 'v:inverters', '대'], ['MV 스테이션', 'v:stations', '기'],
     ['구조물 테이블', 'v:tables', '개'], ['파일 기초', 'v:piles', '본'],
     isHV ? ['주변압기', 'k:mpt', 'MVA'] : ['22.9kV 전용선로', 'v:circuits', '회선'],
@@ -126,31 +179,39 @@ function renderDesign() {
       if (k === 'gcrBy') return field(label, seg('design.gcrBy', [['manual', '직접 입력'], ['tilt', '경사각으로 계산']]));
       if (k === 'gcrOut') return field(label, '<div class="unit-wrap ro"><span class="inp num" data-out="k:gcr"></span></div>', '<span data-out="k:gcrNote"></span>');
       const dec = ['gcr', 'areaExtra', 'pf', 'slopeRatio', 'mvKmPerMW', 'modL', 'modWd', 'earthDepth', 'fenceFactor'].includes(k) ? 3 : 2;
-      const hint = unit === '평' ? '<span data-out="vk:' + k.replace(/Py$/, 'M2') + ':0:1"></span>㎡' : (ADV_HINTS[k] || '');
-      return field(label, unit ? unitInp('design.' + k, unit, dec) : numInp('design.' + k, dec), hint);
+      const hint = unit === '평' ? '<span data-out="vk:' + k.replace(/Py$/, 'M2') + ':0:1"></span>㎡' : advNote(k);
+      return field(label, unit ? unitInp('design.' + k, unit, dec) : numInp('design.' + k, dec), hint, ADV_TIPS[k]);
     }).join('');
     return `<div class="section-title">${esc(g)}</div><div class="fields">${fs}</div>`;
   }).join('');
   return `
-  <div class="grid cols-2">
+  <div class="grid cols-2 plantSetup">
     <div class="card"><h3>발전소</h3><div class="fields">
       ${equipField('mod')}${equipField('inv')}
-      ${field('설비용량', unitInp('design.dcMWp', 'MW', 2))}
+      ${field('목표 DC 용량', d.plantBy==='custom'?plantSummary(d):unitInp('design.dcMWp', 'MWp', 5))}
       ${field('모듈 출력', unitInp('design.modW', 'Wp', 0))}
       ${field('공사기간', unitInp('design.months', '개월', 1))}
       ${field('인버터', seg('design.inv', [['string', '스트링'], ['central', '센트럴']]))}
-      ${field('발전소 구성', seg('design.plantBy', [['one', '한 발전소'], ['unit', '단위 발전소로 나눔']]))}
+      ${field('발전소 구성', seg('design.plantBy', [['one', '한 발전소'], ['unit', '단위별 분할'], ['custom', '개별 분할']]))}
       ${d.plantBy === 'unit' ? field('단위 발전소 용량', unitInp('design.unitMW', 'MW', 2), '<span data-out="k:plantNote"></span>') : ''}
-      ${field(d.plantBy === 'unit' ? '발전소당 인버터 대수' : '인버터 대수', unitInp(d.plantBy === 'unit' ? 'design.invPer' : 'design.invAll', '대', 0), '<span data-out="k:invNote"></span>')}
-    </div></div>
+      ${field('스트링당 모듈', unitInp('design.modPerStr', '장', 0))}
+      ${d.plantBy === 'custom' ? field('인버터 대수', '<span class="blockCount" title="발전소별 설계 DC 용량 기준 자동 산정"><span data-out="v:inverters"></span>대 · 발전소별 자동</span>') : field(d.plantBy === 'unit' ? '발전소당 인버터 대수' : '인버터 대수', unitInp(d.plantBy === 'unit' ? 'design.invPer' : 'design.invAll', '대', 0, 'data-auto-count title="비우면 자동 산정"'), '<span title="0은 모듈 용량을 넘지 않는 최대 대수 · 무효전력 여유는 직접 입력 · 유효전력은 모듈 용량까지" data-out="k:invNote"></span>')}
+    </div><div id="plantCapacity"></div></div>
     <div class="card"><h3>계통 연계</h3><div class="fields">
       ${field('연계 전압', seg('design.gridKV', [['22.9', '22.9kV'], ['154', '154kV'], ['345', '345kV']]))}
       ${field('선로', seg('design.lineType', [['oh', '가공'], ['ug', '지중']]))}
       ${field('선로 거리', unitInp('design.lineKm', 'km', 2))}
+      ${field('케이블 여장률', unitInp('design.cableSlack', '%', 1, 'title="배선 경로에 더하는 여유 · 단말 처리 별도"'))}
+    </div>
+    <div class="pv-start">
+      <div><h3>배치 도면</h3><span data-out="k:sourcePlan"></span></div>
+      <div class="pv-qty"><span data-out="k:targetSummary"></span></div>
+      <div><button class="btn primary" type="button" data-tab="wiring">배치도　→</button></div>
     </div></div>
   </div>
-  <div class="section-title">산출 물량</div>
+  <details class="adv"><summary>설계 수량 · 부지</summary>
   <div class="qgrid">${QT.map(([k, o, u, o2, u2]) => `<div class="q"><div class="k">${esc(k)}</div><div class="v"><span data-out="${o}"></span><small>${esc(u)}</small></div>${o2 ? `<div class="s"><span data-out="${o2}"></span>${esc(u2)}</div>` : ''}</div>`).join('')}</div>
+  </details>
   <details class="adv" id="advDesign"${S.advOpen ? ' open' : ''}><summary>상세 설계변수</summary><div class="adv-body">
     ${adv}
     <div style="margin-top:14px"><button class="btn sm" type="button" data-act="resetAdv">기본값으로</button></div>
@@ -168,7 +229,7 @@ function boqRow(it) {
   return `<tr class="${it.on ? '' : 'off'} ${auto ? '' : 'manual'} ${r.qty ? '' : 'zero'}" data-row="${it.id}">
     <td class="c-chk"><span class="drag" draggable="true" data-drag="${it.id}" tabindex="0" title="끌어서 순서 변경 (↑↓ 키도 가능)" aria-label="${esc(it.name)} 순서 변경">⠿</span><input type="checkbox" data-item="${it.id}" data-field="on" ${it.on ? 'checked' : ''} aria-label="${esc(it.name)} 포함"></td>
     <td class="w-name"><input class="cell" data-item="${it.id}" data-field="name" data-type="text" value="${esc(it.name)}" aria-label="품명"></td>
-    <td class="w-spec">${(it.cable || it.acc) ? `<input class="cell" value="${esc(it.spec)}" readonly title="전기 설계 탭에서 수정" aria-label="규격">` : `<input class="cell" data-item="${it.id}" data-field="spec" data-type="text" value="${esc(it.spec)}" aria-label="규격">`}</td>
+    <td class="w-spec">${(it.cable || it.acc) ? `<input class="cell" value="${esc(it.spec)}" readonly title="전선 물량 · 단가 탭에서 수정" aria-label="규격">` : `<input class="cell" data-item="${it.id}" data-field="spec" data-type="text" value="${esc(it.spec)}" aria-label="규격">`}</td>
     <td class="w-unit"><input class="cell" data-item="${it.id}" data-field="unit" data-type="text" value="${esc(it.unit)}" aria-label="단위"></td>
     <td class="w-qty"><div class="qty-cell"><input class="cell num" inputmode="decimal" data-item="${it.id}" data-field="q" data-type="num" value="${esc(fmtQty(r.qty))}" aria-label="수량"><button type="button" class="icon-btn reset" data-act="autoQty" data-id="${it.id}" title="자동 수량" aria-label="자동 수량으로">↺</button></div><div class="err-text" data-err-for="${it.id}" hidden></div>${it.unit === '평' ? `<div class="basis" style="text-align:right;padding-right:26px" data-out="row:${it.id}:m2"></div>` : ''}</td>
     <td class="w-price"><input class="cell num" inputmode="decimal" data-item="${it.id}" data-field="p" data-type="num" value="${esc(fmtUnitPrice(it.p))}" aria-label="단가"><div class="basis base-ind" data-base-for="${it.id}" hidden></div><div class="basis mkt-ind" data-mkt-for="${it.id}" hidden></div></td>
@@ -210,14 +271,16 @@ function renderBoq() {
   if (!body) body = '<tr><td colspan="10" class="muted" style="padding:16px">공종 없음</td></tr>';
   const footLabel = tab === 'all' ? '원가 합계' : (tab === '_none' ? '미지정' : ((P.boqTabs.find(t => t.id === tab) || {}).name || '')) + ' 소계';
   return `
-  <div class="subtabs" role="tablist" aria-label="원가 내역 하위탭">${pills}<button type="button" class="btn sm ghost" data-act="manageTabs">하위탭 설정</button></div>
+  <div class="subtabs" role="tablist" aria-label="원가 내역 하위탭">${pills}</div>
   <div class="toolbar">
     <label class="check"><input type="checkbox" data-bind="ui.hideZero" data-rerender ${hide ? 'checked' : ''}> 해당 없는 항목 숨기기</label>
+    <details class="pvCostTools"><summary>항목 · 단가 관리</summary><div><button type="button" class="btn sm ghost" data-act="manageTabs">하위탭 설정</button>
     <button type="button" class="btn sm" data-act="purgeZero" ${zeros ? '' : 'disabled'}>해당 없는 항목 삭제${zeros ? ' (' + zeros + ')' : ''}</button>
     <button type="button" class="btn sm" data-act="restoreItems">기본 항목 복원</button>
     <button type="button" class="btn sm" data-act="applyBaseAll">기준단가 적용</button>
     <button type="button" class="btn sm" data-act="manageCats">공종 관리</button>
     <button type="button" class="btn sm" data-act="pasteAdd" title="엑셀에서 복사한 표로 항목 추가">붙여넣어 추가</button>
+    </div></details>
     <button type="button" class="btn sm" data-act="copyTable" title="이 하위탭 내역을 엑셀용으로 복사">표 복사</button>
     ${DESK && DESK.betel ? '<button type="button" class="btn sm" data-act="betelCheck">시세 점검</button>' : ''}
     <span class="spacer"></span>
@@ -587,23 +650,23 @@ function renderElec() {
   const et = ELEC_TABS.find(t => t[0] === S.P.ui.elecTab) || ELEC_TABS[0];
   const subOf = id => id === 'lv' ? '1.5kV 이하' : id === 'mv' ? '22.9kV' : id === 'cable' ? '공식' : (isHV ? d.gridKV + 'kV' : '해당 없음');
   const pills = ELEC_TABS.map(([id, name]) => `<button type="button" class="subtab" role="tab" aria-selected="${et[0] === id}" data-act="elecTab" data-id="${id}">${name}<span class="amt">${esc(subOf(id))}</span></button>`).join('');
-  if (et[0] === 'cable') return `<div class="subtabs" role="tablist" aria-label="전기 설계 하위탭">${pills}</div>` + renderCablePane();
-  return `<div class="subtabs" role="tablist" aria-label="전기 설계 하위탭">${pills}</div>` + wireBanner() + ELEC_CLASSES.filter(cls => et[2].includes(cls.id)).map(cls => {
+  if (et[0] === 'cable') return `<div class="subtabs" role="tablist" aria-label="전선 물량 · 단가 하위탭">${pills}</div>` + renderCablePane();
+  return `<div class="subtabs" role="tablist" aria-label="전선 물량 · 단가 하위탭">${pills}</div>` + wireBanner() + ELEC_CLASSES.filter(cls => et[2].includes(cls.id)).map(cls => {
     const sub = cls.hv ? d.gridKV + "kV" : cls.sub;
     if (cls.hv && !isHV) return `<section class="card elec-sec"><h3>${cls.name} <span class="volt">${cls.sub}</span><span class="chip">22.9kV 연계 · 해당 없음</span></h3></section>`;
     const fields = cls.fields.filter(f => !f[4] || f[4](d)).map(([k, label, unit]) => {
       const dec = k === 'pf' ? 3 : 2;
-      return field(label, unit ? unitInp('design.' + k, unit, dec) : numInp('design.' + k, dec), ADV_HINTS[k] || '');
+      return field(label, unit ? unitInp('design.' + k, unit, dec) : numInp('design.' + k, dec), advNote(k), ADV_TIPS[k]);
     }).join('');
     const tiles = cls.tiles.filter(t => !t[3] || t[3](d)).map(([k, o, u]) => `<div class="q"><div class="k">${esc(k)}</div><div class="v"><span data-out="${o}"></span><small>${esc(u)}</small></div></div>`).join('');
-    const rows = S.P.items.filter(it => it.cable && cableClass(it.cable) === cls.id).map(it => cableRow(it, cls.id)).join('');
+    const rows = S.P.items.filter(it => it.cable && !it.wireOff && cableClass(it.cable) === cls.id).map(it => cableRow(it, cls.id)).join('');   // 배선안의 행이 대신하는 평균값 행은 숨긴다
     const accs = S.P.items.filter(it => it.acc && (it.acc.cls || 'aclv') === cls.id).map(it => accRow(it, cls.id)).join('');
     const dl = (k, list) => `<datalist id="dl-${cls.id}-${k}">${list.map(v => `<option value="${esc(v)}">`).join('')}</datalist>`;
     return `<section class="card elec-sec">
       <h3>${cls.name} <span class="volt">${sub}</span></h3>
-      <div class="elec-top"><div class="fields">${fields}</div><div class="qgrid">${tiles}</div></div>
+      <div class="elec-top">${fields ? `<div class="fields">${fields}</div>` : ''}<div class="qgrid">${tiles}</div></div>
       ${rows ? `<div class="tbl-wrap"><table class="t boq elec">
-        <thead><tr><th>구분</th><th>전압</th><th>선종</th><th>재질</th><th>규격</th><th>길이 기준</th><th class="n">길이 (m)</th><th class="n">총 길이 (km)</th><th class="n" title="데네브 케이블 공식 (전기 설계 › 케이블 단가)">공식 (원/m)</th><th class="n">단가 (원/m)</th><th class="n">금액 (원)</th><th></th></tr></thead>
+        <thead><tr><th>구분</th><th>전압</th><th>선종</th><th>재질</th><th>규격</th><th>길이 기준</th><th class="n">길이 (m)</th><th class="n">총 길이 (km)</th><th class="n" title="케이블 단가 탭의 공식">공식 (원/m)</th><th class="n">단가 (원/m)</th><th class="n">금액 (원)</th><th></th></tr></thead>
         <tbody>${rows}</tbody></table></div>` : ''}
       ${accs ? `<div class="tbl-wrap" style="margin-top:10px"><table class="t boq elec">
         <thead><tr><th>구분</th><th>전압</th><th>종류</th><th>규격</th><th>수량 기준</th><th class="n">개수</th><th class="n">수량 (개)</th><th class="n">단가 (원/개)</th><th class="n">금액 (원)</th><th></th></tr></thead>

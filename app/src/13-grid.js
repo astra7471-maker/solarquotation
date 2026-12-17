@@ -6,7 +6,7 @@ function histSnap(scope) {
   if (scope === 'l') return JSON.stringify(S.cfg.template || null);
   const o = {};
   for (const k in S.P) if (k !== 'ui' && k !== 'updatedAt' && k !== 'revs' && k !== 'sample' && k !== 'meta' && k !== 'wiring') o[k] = S.P[k];
-  return JSON.stringify(wireDwgMark(o));
+  return JSON.stringify(o);
 }
 function histReset(scope) {
   (scope ? [scope] : ['p', 'l']).forEach(s => {
@@ -42,7 +42,7 @@ function histStep(dir) {
     if (scope === 'l') { S.cfg.template = JSON.parse(snap); Store.saveCfg(S.cfg); }
     else {
       const o = JSON.parse(snap);
-      S.P = Object.assign(o, { ui: S.P.ui, revs: S.P.revs || [], wiring: wireDwgRestore(o), updatedAt: Date.now(), sample: false });
+      S.P = Object.assign(o, { ui: S.P.ui, revs: S.P.revs || [], wiring: S.P.wiring || { state: null }, updatedAt: Date.now(), sample: false });
       recompute(); Store.schedule(S.P);
     }
   } finally { Hist.quiet = false; }

@@ -69,8 +69,7 @@ function renderQuoteSheet() {
     <span class="spacer"></span><span class="qs-ko" data-out="k:headKo"></span>
   </div>`;
   const mbar = `<div class="qs-mbar">
-    <label class="qs-base">기본 마진율 <span class="unit-wrap"><input class="inp num" data-bind="pricing.markup" data-type="num" data-dec="2" inputmode="decimal" value="${esc(fmt(pr.markup, 2))}" aria-label="기본 마진율"><span class="u">%</span></span></label>
-    <span class="small muted">견적 단가 = 예상 원가 단가 × (1 + 마진율) · 품목·공종 마진율을 비우면 기본 마진율</span>
+    <label class="qs-base" title="견적 단가 = 예상 원가 단가 × (1 + 마진율) · 품목과 공종의 마진율을 비우면 기본 마진율">기본 마진율 <span class="unit-wrap"><input class="inp num" data-bind="pricing.markup" data-type="num" data-dec="2" inputmode="decimal" value="${esc(fmt(pr.markup, 2))}" aria-label="기본 마진율"><span class="u">%</span></span></label>
     <span class="spacer"></span>
     <span class="qs-solve"><span class="small">목표가로 맞추기</span>
       <span class="unit-wrap"><input class="inp num" id="tgtEok" inputmode="decimal" placeholder="공급가액" aria-label="목표 공급가액"><span class="u">억원</span></span>
@@ -136,15 +135,14 @@ function renderQuoteSheet() {
         <label>결제조건 ${qi('quote.payment', '', 'l', '결제조건')}</label>
         <label>하자보증 ${qi('quote.warranty', '', 'l', '하자보증')}</label>
       </div>
-      <div class="qs-tas">${ta('incl', '포함 사항')}${ta('excl', '제외 사항')}${ta('notes', '특기 사항')}</div>
-      <div class="qs-nfoot"><label class="check"><input type="checkbox" data-bind="quote.showExcluded" ${q.showExcluded ? 'checked' : ''}> 원가 내역에서 뺀 항목을 제외 사항에 적기</label>
-        <span class="small muted">한 줄에 한 항목 · {공사기간} {설비용량} {연계전압} {선로거리} {선로형식} {USD} 는 현재 값으로 바뀝니다</span></div>
+      <div class="qs-tas" title="한 줄에 한 항목 · {공사기간} {설비용량} {연계전압} {선로거리} {선로형식} {USD} 는 현재 값으로 바뀜">${ta('incl', '포함 사항')}${ta('excl', '제외 사항')}${ta('notes', '특기 사항')}</div>
+      <div class="qs-nfoot"><label class="check"><input type="checkbox" data-bind="quote.showExcluded" ${q.showExcluded ? 'checked' : ''}> 원가 내역에서 뺀 항목을 제외 사항에 적기</label></div>
     </td></tr></table>`;
   return `<div class="qs-sheet">${head}${mbar}
     <div class="tbl-wrap"><table class="t qs-items">
       <colgroup><col class="qc-no"><col><col class="qc-unit"><col class="qc-q"><col class="qc-u"><col class="qc-amt"><col class="qc-mg"><col class="qc-u"><col class="qc-amt"><col class="qc-note"></colgroup>
       <thead><tr><th class="c">번호</th><th>품 명 · 규 격</th><th>단위</th><th class="n">수 량</th><th class="n">예상 원가 단가</th><th class="n">예상 원가 금액</th><th class="n">마진율</th><th class="n">견적 단가</th><th class="n">견적 금액</th><th>비 고</th></tr></thead>
-      <tbody>${body || '<tr><td colspan="10" class="muted" style="padding:16px">견적에 들어갈 항목이 없습니다 — 원가 내역을 먼저 채우세요</td></tr>'}</tbody>
+      <tbody>${body || '<tr><td colspan="10" class="muted" style="padding:16px">견적 항목 없음</td></tr>'}</tbody>
       ${foot}
     </table></div>
     ${notes}
@@ -163,7 +161,6 @@ function renderQuotePreview() {
       ${lay === 'form' ? `<label class="small">구분 <select class="sel" data-bind="quote.sectionBy" data-type="text" aria-label="견적서 구분"><option value="cat" ${q.sectionBy !== 'tab' ? 'selected' : ''}>공종별</option><option value="tab" ${q.sectionBy === 'tab' ? 'selected' : ''}>원가 내역 하위탭별</option></select></label>` : ''}
       ${lay === 'summary' ? chk('showBoq', '상세 내역서 첨부') : ''}
       ${lay !== 'internal' ? chk('split', '제경비·이윤 별도 표기') : ''}
-      <span class="spacer"></span><span class="small muted">내용은 ‘견적서 작성’에서 고칩니다</span>
     </div>
     <div class="doc-viewport" id="docView" aria-label="견적서 미리보기"></div>`;
 }
