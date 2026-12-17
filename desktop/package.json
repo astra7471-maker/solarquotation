@@ -1,0 +1,62 @@
+{
+  "name": "pv-estimator",
+  "productName": "PV 원가견적기",
+  "version": "1.9.8",
+  "description": "유틸리티급 태양광(30-300MW) 원가·견적 프로그램",
+  "main": "main.js",
+  "author": "PV 원가견적기",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "build:app": "node tools/build-app.js",
+    "icon": "node tools/make-icon.js",
+    "start": "npm run build:app && electron .",
+    "dist": "npm run build:app && electron-builder --win nsis --x64",
+    "pack": "npm run build:app && electron-builder --win dir --x64",
+    "release:upload": "node tools/publish-update.js",
+    "release": "npm run dist && npm run release:upload"
+  },
+  "devDependencies": {
+    "electron": "44.5.1",
+    "electron-builder": "26.16.1",
+    "xlsx": "0.18.5",
+    "xlsx-js-style": "^1.2.0"
+  },
+  "build": {
+    "appId": "kr.local.pv-estimator",
+    "productName": "PV 원가견적기",
+    "executableName": "PV-Estimator",
+    "copyright": "PV 원가견적기",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "app/**/*"
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "PV 원가견적기",
+      "installerLanguages": [
+        "ko_KR"
+      ],
+      "language": "1042",
+      "artifactName": "PV-Estimator-Setup-${version}.${ext}",
+      "deleteAppDataOnUninstall": false
+    }
+  }
+}
